@@ -176,6 +176,17 @@ const serverEnvSchema = z.object({
   // sign-in flow must not be repointable at an arbitrary host from the UI.
   // Used by the local mock Entra server (restart.sh --with-mocks).
   ENTRA_AUTHORITY: z.string().url().optional(),
+  // Sign-in through an OpenID Connect provider with a discovery document (such as
+  // Amazon Cognito, Keycloak, Okta or Auth0). Env-only, for the same reason as
+  // ENTRA_AUTHORITY: sign-in links accounts by email, so repointing the issuer
+  // must take a deployment change. Offered only when issuer, client id and secret
+  // are all set; it never creates accounts.
+  OIDC_ISSUER: z.string().url().optional(),
+  OIDC_CLIENT_ID: z.string().optional(),
+  OIDC_CLIENT_SECRET: z.string().optional(),
+  OIDC_SCOPES: z.string().optional(),
+  // The name on the sign-in button: "Sign in with <name>". Defaults to "SSO".
+  OIDC_DISPLAY_NAME: z.string().max(40).optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
