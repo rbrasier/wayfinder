@@ -85,11 +85,81 @@ describe("buildExtractionResultSchema", () => {
     expect(parsed.data?.supplier?.sourceRef).toBeUndefined();
   });
 
+  // Seen in practice: one slip in a 15-field reply threw
+  // away the whole record.
+  it("wraps a bare value as a field the reviewer must check", () => {
+    for (const bare of ["Met", 203040, true]) {
+      const parsed = schema.safeParse({ supplier: bare });
+
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.supplier?.value).toBe(String(bare));
+      expect(parsed.data?.supplier?.confidence).toBe(50);
+      expect(parsed.data?.supplier?.rationale).toMatch(/without/);
+      expect(parsed.data?.supplier?.sourceRef).toBeUndefined();
+    }
+  });
+
+  it("joins a list value into text", () => {
+    const parsed = schema.safeParse({ supplier: field({ value: ["North", "South"] }) });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.supplier?.value).toBe("North, South");
+  });
+
+  it("treats an incomplete sourceRef as no reference instead of rejecting the record", () => {
+    for (const sourceRef of [{}, { document: "a.pdf", locator: "p2" }, { document: "a.pdf", locator: "", quote: "x" }]) {
+      const parsed = schema.safeParse({ supplier: field({ sourceRef }) });
+
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.supplier?.sourceRef).toBeUndefined();
+    }
+  });
+
+  it("keeps a complete sourceRef", () => {
+    const sourceRef = { document: "a.pdf", locator: "p2", quote: "Acme Pty Ltd" };
+    expect(schema.safeParse({ supplier: field({ sourceRef }) }).data?.supplier?.sourceRef).toEqual(sourceRef);
+  });
+
+  it("still rejects a field object with no value", () => {
+    expect(schema.safeParse({ supplier: { confidence: 80, rationale: "x" } }).success).toBe(false);
+  });
+
   it("accepts a field entry the model sent as a JSON string", () => {
     const parsed = schema.safeParse({ supplier: JSON.stringify(field()) });
 
     expect(parsed.success).toBe(true);
     expect(parsed.data?.supplier?.value).toBe("Acme Pty Ltd");
+  });
+
+  // A model can send the whole entry as JSON text, one closing brace short;
+  // it must be read as the entry, not stored as that text.
+  const truncatedEntry =
+    '{"value":"$4,200.00","confidence":90,"rationale":"Stated in the pricing section.",' +
+    '"sourceRef":{"document":"Quote.pdf","locator":"Section 3 Pricing","quote":"Annual licence\\n$4,200.00"}';
+
+  it("unwraps an entry sent as JSON text that is missing its closing brace", () => {
+    const parsed = schema.safeParse({ supplier: truncatedEntry });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.supplier?.value).toBe("$4,200.00");
+    expect(parsed.data?.supplier?.confidence).toBe(90);
+    expect(parsed.data?.supplier?.rationale).toBe("Stated in the pricing section.");
+    expect(parsed.data?.supplier?.sourceRef?.locator).toBe("Section 3 Pricing");
+  });
+
+  it("unwraps a value that is itself a whole entry in JSON text", () => {
+    const parsed = schema.safeParse({ supplier: field({ value: truncatedEntry, confidence: 50 }) });
+
+    expect(parsed.data?.supplier?.value).toBe("$4,200.00");
+    expect(parsed.data?.supplier?.confidence).toBe(90);
+  });
+
+  it("leaves text that only looks like JSON as the value", () => {
+    for (const value of ['{"note": "no value key"}', "{braces} in prose", '{"value": "unterminated']) {
+      const parsed = schema.safeParse({ supplier: field({ value }) });
+
+      expect(parsed.data?.supplier?.value).toBe(value);
+    }
   });
 });
 
