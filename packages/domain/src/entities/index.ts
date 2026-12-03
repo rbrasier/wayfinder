@@ -46,6 +46,7 @@ export * from "./markdown-html";
 export * from "./node-output";
 export * from "./field-value-source";
 export * from "./n8n-workflow";
+export * from "./agent";
 export * from "./session-schedule";
 export * from "./recurrence-rule";
 export * from "./schedule-run";

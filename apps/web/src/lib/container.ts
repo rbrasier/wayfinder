@@ -188,7 +188,6 @@ import {
   sha256Hex,
   TtlCache,
   createDatabase,
-  createNodeExecutors,
   createPostgresSessionEventBus,
   seedAdmin,
   seedRoles,
@@ -224,6 +223,7 @@ import {
 import { serverEnv } from "./env";
 import { getScriptedLanguageModel } from "./scripted-llm";
 import { buildEmbeddings } from "./container-embeddings";
+import { buildNodeExecutors } from "./a2a";
 
 const globalForContainer = globalThis as typeof globalThis & {
   _wayfinder_container: ReturnType<typeof build> | undefined;
@@ -405,7 +405,7 @@ const build = () => {
   // context-doc extraction stays on docx (context docs are never xlsx templates).
   const documentGenerator = new DocumentGeneratorRouter(docxGenerator, new XlsxGenerator());
   const documentExtractor = new DocumentExtractorService(docxGenerator);
-  const nodeExecutors = createNodeExecutors(llm, env.N8N_WEBHOOK_SECRET);
+  const { nodeExecutors, agentDirectory, a2aTaskClient } = buildNodeExecutors(llm, env);
   const n8nWorkflowDirectory = new N8nHttpWorkflowDirectory(() => runtimeConfig.getN8nConfig());
   const smtpEnvConfig = buildSmtpEnvConfig(env);
   const emailSender = new NodemailerEmailSender(systemSettings, smtpEnvConfig);
@@ -644,7 +644,7 @@ const build = () => {
     resolveSession: resolveCachedSession,
     revokeUserSessions: revokeSessionsForUser,
     resolveEffectivePermissions,
-    services: { llm, agent, sessionAgent, errorLogger, auditLogger, documentExtractor, documentIndexer, emailSender, n8nWorkflowDirectory, quotaEnforcer, llmGovernor, sessionEvents, authRateLimiter, chatRateLimiter, valueSetProvider: lookupSources.valueSetProvider, builtInEngines: signing.builtInEngines, ...skillsAndMcp.services, ...automation.services },
+    services: { llm, agent, sessionAgent, errorLogger, auditLogger, documentExtractor, documentIndexer, emailSender, n8nWorkflowDirectory, agentDirectory, a2aTaskClient, quotaEnforcer, llmGovernor, sessionEvents, authRateLimiter, chatRateLimiter, valueSetProvider: lookupSources.valueSetProvider, builtInEngines: signing.builtInEngines, ...skillsAndMcp.services, ...automation.services },
     repos: { users, conversations, errorLogs, featureFlags, featureFlagRoles, roles, userRoles, groups, organisations, usageRepo, budgets, jobRepo, flows, flowNodes, flowEdges, flowVersions, sessions, sessionParticipants, sessionMessages, sessionUploads, sessionStepOutputs, flowTestFixtures, schedules, scheduleRuns, systemSettings, contextDocContent, documentChunks, chunkCuration, answerFeedback, hybridRetriever, reindexSource, notificationLog, approvals, hrDatasets, auditQuery, legalHolds, extractionRuns: extraction.repository, extractionDrafts: extraction.draftRepository, lookupSources: lookupSources.repository, ...skillsAndMcp.repos, ...automation.repos },
     useCases: {
       ...documentUseCases,
@@ -753,7 +753,7 @@ const build = () => {
       syncFlowDraft: new SyncFlowDraft(flows, flowNodes, flowEdges, flowVersions),
       ...extraction.useCases,
       runAutoNode: new RunAutoNode(sessions, llm, nodeExecutors, sessionStepOutputs),
-      applyAutoNodeResult: new ApplyAutoNodeResult(sessions, flowNodes, flowEdges, sessionStepOutputs, notifyOnSessionComplete, notifyOnStepComplete),
+      applyAutoNodeResult: new ApplyAutoNodeResult(sessions, flowNodes, flowEdges, sessionStepOutputs, notifyOnSessionComplete, notifyOnStepComplete, { sessionMessages, sessionEvents }),
       scheduleNodeEvent: new ScheduleNodeEvent(schedules, clock, llm),
       advanceScheduledNode: new AdvanceScheduledNode(sessions, flowEdges, notifyOnSessionComplete, notifyOnStepComplete),
       notifyOnSessionComplete,

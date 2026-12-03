@@ -15,6 +15,7 @@ import type {
   TemplateField,
 } from "@wayfinder/domain";
 import { accessError, authorizeSessionAccess } from "@/lib/session-access";
+import { buildStepResult } from "@/lib/step-result";
 import type { Container } from "@/lib/container";
 import { authenticatedProcedure, canOversee, router } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
@@ -171,6 +172,38 @@ export const documentRouter = router({
       const record = await ctx.container.repos.sessionStepOutputs.findByMessageId(input.messageId);
       if (record.error) throw toTrpcError(record.error);
       return { fields: (record.data?.fields ?? []).map((field) => ({ key: field.key, value: field.value })) };
+    }),
+
+  // What an automated or MCP step sent and what came back, for its result card: the
+  // request recorded on the outcome message, and the step output applied just
+  // before it (ApplyAutoNodeResult).
+  stepResult: authenticatedProcedure
+    .input(z.object({ messageId: z.string().guid() }))
+    .query(async ({ ctx, input }) => {
+      const messageResult = await ctx.container.repos.sessionMessages.findById(input.messageId);
+      if (messageResult.error) throw toTrpcError(messageResult.error);
+      const message = messageResult.data;
+      if (!message?.stepNodeId) throw toTrpcError(domainError("NOT_FOUND", "Result not found."));
+      await authoriseSession(ctx.container, message.sessionId, ctx.userId, canOversee(ctx), false);
+
+      const [nodeResult, outputsResult] = await Promise.all([
+        ctx.container.repos.flowNodes.findById(message.stepNodeId),
+        ctx.container.repos.sessionStepOutputs.listBySession(message.sessionId),
+      ]);
+      if (outputsResult.error) throw toTrpcError(outputsResult.error);
+      const node = nodeResult.error ? null : nodeResult.data;
+      const config = (node?.config ?? {}) as unknown as { requestFields?: TemplateField[] };
+
+      const view = buildStepResult({
+        content: message.content,
+        stepOutcome: message.aiPayload?.stepOutcome,
+        messageCreatedAt: message.createdAt,
+        stepRequest: message.aiPayload?.stepRequest,
+        requestFields: config.requestFields ?? [],
+        outputs: outputsResult.data.filter((output) => output.nodeId === message.stepNodeId),
+      });
+      if (!view) throw toTrpcError(domainError("NOT_FOUND", "Result not found."));
+      return view;
     }),
 
   getFields: authenticatedProcedure

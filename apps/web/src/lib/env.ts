@@ -85,6 +85,16 @@ const serverEnvSchema = z.object({
   // generates and persists one in the DB on first boot with no admin.
   SETUP_TOKEN: z.string().optional(),
   N8N_WEBHOOK_SECRET: z.string().optional(),
+  // The A2A agents that agent steps may call: their Agent Card URLs, comma
+  // separated, and an optional bearer token sent to them. Unset: agent steps are refused.
+  A2A_AGENT_CARD_URLS: z
+    .string()
+    .optional()
+    .refine(
+      (value) => !value || value.split(",").map((url) => url.trim()).filter(Boolean).every((url) => URL.canParse(url)),
+      "A2A_AGENT_CARD_URLS must be a comma-separated list of URLs",
+    ),
+  A2A_AUTH_TOKEN: z.string().optional(),
   // Shared secret the API scheduler heartbeat presents to the internal tick
   // endpoint. The endpoint refuses to fire unless this is set and matches.
   SCHEDULER_TICK_SECRET: z.string().optional(),

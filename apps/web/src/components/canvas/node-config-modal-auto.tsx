@@ -33,6 +33,18 @@ interface WorkflowSchema {
   hasExecutions: boolean;
 }
 
+interface AgentChoice {
+  id: string;
+  displayName: string;
+  description: string;
+}
+
+const EXECUTOR_LABELS = {
+  n8n: "n8n webhook",
+  a2a: "A2A agent",
+  mock: "Mock (testing)",
+} as const;
+
 interface Query<T> {
   isLoading: boolean;
   error: unknown;
@@ -50,6 +62,11 @@ export interface NodeConfigModalAutoProps {
   schemaQuery: Query<unknown>;
   schema: WorkflowSchema | null;
   usesN8n: boolean;
+  usesAgent: boolean;
+  agentsQuery: Query<unknown>;
+  agentsConfigured: boolean;
+  agents: AgentChoice[];
+  selectAgent: (agentId: string) => void;
   regularDerivedInputs: TemplateField[];
   advancedDerivedInputs: TemplateField[];
   derivedInputs: TemplateField[];
@@ -82,6 +99,11 @@ export function NodeConfigModalAuto({
   schemaQuery,
   schema,
   usesN8n,
+  usesAgent,
+  agentsQuery,
+  agentsConfigured,
+  agents,
+  selectAgent,
   regularDerivedInputs,
   advancedDerivedInputs,
   derivedInputs,
@@ -102,21 +124,25 @@ export function NodeConfigModalAuto({
   return (
     <>
       <div className="space-y-1">
-        <Label htmlFor="auto-instruction">Instruction for n8n</Label>
+        <Label htmlFor="auto-instruction">{usesAgent ? "Instruction for the agent" : "Instruction for n8n"}</Label>
         <Textarea
           id="auto-instruction"
           required
           rows={4}
           value={values.instruction}
           onChange={(e) => set("instruction", e.target.value)}
-          placeholder="Describe the task the n8n sub-workflow should perform…"
+          placeholder={
+            usesAgent
+              ? "Describe what the agent should do with this step's inputs…"
+              : "Describe the task the n8n sub-workflow should perform…"
+          }
         />
       </div>
 
       <div className="space-y-1">
         <FieldGroupLabel id="ncm-executor">Executor</FieldGroupLabel>
         <div className="flex gap-3" role="radiogroup" aria-labelledby="ncm-executor">
-          {(["n8n", "mock"] as const).map((executor) => (
+          {(["n8n", "a2a", "mock"] as const).map((executor) => (
             <label
               key={executor}
               className={`flex flex-1 cursor-pointer items-center justify-center rounded-[9px] border px-3 py-2 text-[13px] transition-colors ${
@@ -132,7 +158,7 @@ export function NodeConfigModalAuto({
                 checked={values.executor === executor}
                 onChange={() => set("executor", executor)}
               />
-              {executor === "n8n" ? "n8n webhook" : "Mock (testing)"}
+              {EXECUTOR_LABELS[executor]}
             </label>
           ))}
         </div>
@@ -168,6 +194,49 @@ export function NodeConfigModalAuto({
               This workflow has no webhook trigger and cannot be called automatically.
             </p>
           )}
+        </div>
+      )}
+
+      {usesAgent && (
+        <div className="space-y-1">
+          <Label htmlFor="auto-agent">Agent</Label>
+          {agentsQuery.isLoading ? (
+            <p className="text-[12px] text-[#666055]">Loading agents…</p>
+          ) : agentsQuery.error || !agentsConfigured ? (
+            <p className="text-[12px] text-[#a8324c]">
+              Could not load agents. This install needs A2A agents listed (A2A_AGENT_CARD_URLS).
+            </p>
+          ) : (
+            <select
+              id="auto-agent"
+              className={EXECUTOR_SELECT_CLASS}
+              value={values.agentId ?? ""}
+              onChange={(e) => selectAgent(e.target.value)}
+            >
+              <option value="">Select an agent…</option>
+              {values.agentId && !agents.some((agent) => agent.id === values.agentId) && (
+                <option value={values.agentId}>{values.agentId} (not currently offered)</option>
+              )}
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.displayName}
+                </option>
+              ))}
+            </select>
+          )}
+          {agents.find((agent) => agent.id === values.agentId)?.description && (
+            <p className="text-[12px] text-[#666055]">
+              {agents.find((agent) => agent.id === values.agentId)?.description}
+            </p>
+          )}
+          <Label htmlFor="auto-deadline">Wait at most (seconds)</Label>
+          <Input
+            id="auto-deadline"
+            inputMode="numeric"
+            value={values.deadlineSeconds}
+            onChange={(e) => set("deadlineSeconds", e.target.value.replace(/[^0-9]/g, ""))}
+            placeholder="900"
+          />
         </div>
       )}
 
@@ -274,6 +343,8 @@ export function NodeConfigModalAuto({
         </>
       )}
 
+      {/* Mock and A2A steps: A2A has no standard field declaration, so the author
+          names what the agent is sent and what it answers with (as data parts). */}
       {!usesN8n && (
         <>
           <TemplateFieldEditor

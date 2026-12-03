@@ -52,9 +52,13 @@ export interface NodeConfigValues {
   // MCP tools this conversational step may call mid-conversation (ADR-032).
   allowedMcpToolRefs: McpToolRef[];
   instruction: string;
-  executor: "n8n" | "mock";
+  executor: "n8n" | "mock" | "a2a";
   workflowId: string | null;
   webhookUrl: string;
+  // executor "a2a": the agent's Agent Card URL, and the step's wait limit in
+  // seconds ("" leaves the default).
+  agentId: string | null;
+  deadlineSeconds: string;
   mcpServerId: string;
   mcpToolName: string;
   requestFields: TemplateField[];
@@ -120,6 +124,8 @@ export const DEFAULT_VALUES: NodeConfigValues = {
   executor: "n8n",
   workflowId: null,
   webhookUrl: "",
+  agentId: null,
+  deadlineSeconds: "",
   mcpServerId: "",
   mcpToolName: "",
   requestFields: [],
