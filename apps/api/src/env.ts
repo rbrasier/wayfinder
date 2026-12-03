@@ -57,8 +57,6 @@ const envSchema = z.object({
   LANGFUSE_PUBLIC_KEY: z.string().optional(),
   LANGFUSE_SECRET_KEY: z.string().optional(),
   LANGFUSE_HOST: z.string().url().optional(),
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
-  OTEL_SERVICE_NAME: z.string().default("template-api"),
   // The scheduler heartbeat runs in this long-lived API server and POSTs the
   // web tick endpoint each interval. Disabled only by an explicit "false".
   SCHEDULER_ENABLED: z
@@ -167,7 +165,7 @@ export type Env = Omit<z.infer<typeof envSchema>, "SCHEDULER_TICK_URL"> & {
 const SCHEDULER_TICK_PATH = "/api/internal/scheduler/tick";
 
 export const loadEnv = (): Env => {
-  // Shell `source .env` exports empty-value lines (e.g. OTEL_EXPORTER_OTLP_ENDPOINT=)
+  // Shell `source .env` exports empty-value lines (e.g. LANGFUSE_HOST=)
   // as empty strings. Zod treats "" as a provided string and fails .url() validation.
   // Strip empty strings to undefined so optional URL fields behave as unset.
   const env = Object.fromEntries(
