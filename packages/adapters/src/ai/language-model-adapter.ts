@@ -28,6 +28,8 @@ import type { ZodType } from "zod";
 import { resolveModel, type ProviderCredentials } from "./providers";
 import { RuntimeConfigStore } from "../config/runtime-config-store";
 import { LlmCallGovernor } from "./llm-concurrency";
+import { reasoningProviderOptions } from "./reasoning-options";
+import { repairStructuredOutput } from "./structured-output-repair";
 
 interface AnthropicMeta {
   cacheCreationInputTokens?: number | null;
@@ -164,6 +166,7 @@ export class LanguageModelAdapter implements ILanguageModel {
           prompt: input.prompt,
           messages: input.messages as never,
           maxOutputTokens: input.maxTokens,
+          experimental_repairText: repairStructuredOutput,
         }),
       );
       return ok({
@@ -195,6 +198,7 @@ export class LanguageModelAdapter implements ILanguageModel {
           prompt: input.prompt,
           messages: input.messages as never,
           maxOutputTokens: input.maxTokens,
+          providerOptions: reasoningProviderOptions(input.reasoning, resolved.provider, resolved.model) as never,
         }),
       );
       return ok({
@@ -272,6 +276,7 @@ export class LanguageModelAdapter implements ILanguageModel {
         prompt: input.prompt,
         messages: input.messages as never,
         maxOutputTokens: input.maxTokens,
+        experimental_repairText: repairStructuredOutput,
         // A mid-stream failure is not logged here: the Result has already
         // resolved to ok(), and the primary chat path logs a broken stream
         // itself (route.ts's onError), so logging it again would duplicate the

@@ -1379,7 +1379,13 @@ describe("generateTitle", () => {
 
     // The port call carries the purpose/session so usage records and quota apply.
     expect(generateText).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: "chat-title", sessionId: "sess-1", model: "haiku", userId: "user-1" }),
+      expect.objectContaining({
+        purpose: "chat-title",
+        sessionId: "sess-1",
+        model: "haiku",
+        userId: "user-1",
+        reasoning: "off",
+      }),
     );
     expect(update).toHaveBeenCalledWith("sess-1", { title: "Onboarding Alex" });
   });
