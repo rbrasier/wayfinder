@@ -305,3 +305,40 @@ describe("StartBatchRun — admin-configured size limits (issue #335)", () => {
     expect(createRun).toHaveBeenCalledWith(expect.objectContaining({ totalCount: 8 }));
   });
 });
+
+describe("StartBatchRun — grouping that finds no records", () => {
+  // The batch engine claims a run's documents only once it has records, so a run
+  // whose every file is an exception would otherwise sit running forever. Its
+  // documents are settled as exceptions straight away instead.
+  it("settles every document as an exception so the run can finish", async () => {
+    const manySchema: ExtractionSchema = {
+      ...schema,
+      input: { cardinality: "many_per_record", selectionCriteria: "One folder per supplier.", guidance: "", autoAnalyse: false },
+    };
+    const versions = makeVersions(vi.fn().mockResolvedValue(ok({ ...draftVersion, snapshot: { ...draftSnapshot, extraction: manySchema } })));
+    const settleDocument = vi.fn().mockResolvedValue(ok(run()));
+    const runs = { ...makeRuns(), settleDocument } as unknown as IExtractionRunRepository;
+    const noGroups = {
+      generateObject: vi.fn().mockResolvedValue(ok({ object: { records: [] } })),
+    } as unknown as ILanguageModel;
+    const textExtractor = { extract: vi.fn().mockResolvedValue(ok("text")) } as unknown as IDocumentExtractor;
+    const useCase = new StartBatchRun(versions, runs, storage, archive, noGroups, textExtractor, makeDrafts(), makeAuditLogger());
+
+    const result = await useCase.startSample({ flowId: "flow-1", userId: "user-1", files });
+
+    expect(result.error).toBeUndefined();
+    expect(runs.seedRecords).not.toHaveBeenCalled();
+    expect(settleDocument).toHaveBeenCalledWith("d1", { status: "complete", error: null }, 0);
+  });
+
+  it("leaves documents to the batch engine when there are records", async () => {
+    const settleDocument = vi.fn();
+    const runs = { ...makeRuns(), settleDocument } as unknown as IExtractionRunRepository;
+    const useCase = new StartBatchRun(makeVersions(), runs, storage, archive, model, extractor, makeDrafts(), makeAuditLogger());
+
+    await useCase.startSample({ flowId: "flow-1", userId: "user-1", files });
+
+    expect(runs.seedRecords).toHaveBeenCalled();
+    expect(settleDocument).not.toHaveBeenCalled();
+  });
+});

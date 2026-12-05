@@ -8,6 +8,7 @@ import {
   buildListSinceSeqStatement,
   buildSessionListLastAssistantStatement,
   buildSessionListBestConfidenceStatement,
+  toSessionMessage,
 } from "./drizzle-session-message-repository";
 
 // The pagination queries are what keep a long session's per-turn read bounded
@@ -139,5 +140,46 @@ describe("buildListSinceSeqStatement", () => {
     expect(text).toContain("asc");
     expect(params).toContain("session-3");
     expect(params).toContain(42);
+  });
+});
+
+describe("toSessionMessage", () => {
+  const changedAt = new Date("2026-12-03T10:00:00Z");
+  const row = {
+    id: "message-1",
+    session_id: "session-1",
+    role: "assistant" as const,
+    content: "Done.",
+    sender_user_id: null,
+    confidence: 95,
+    step_node_id: "node-1",
+    document: null,
+    document_status: "pending" as const,
+    document_status_changed_at: changedAt,
+    ai_payload: null,
+    seq: 7,
+    created_at: changedAt,
+  };
+
+  // A generation lost to a restart leaves the row pending forever; reading it as
+  // failed is what surfaces the regenerate action instead of an endless spinner.
+  it("reads a document left pending past the stale window as failed", () => {
+    const message = toSessionMessage(row, new Date("2026-12-03T10:16:00Z"));
+
+    expect(message.documentStatus).toBe("failed");
+  });
+
+  it("applies the stale window to a raw-SQL row whose timestamp arrives as a string", () => {
+    const rawRow = { ...row, document_status_changed_at: "2026-12-03 10:00:00+00" as unknown as Date };
+
+    const message = toSessionMessage(rawRow, new Date("2026-12-03T10:16:00Z"));
+
+    expect(message.documentStatus).toBe("failed");
+  });
+
+  it("reads a recently pending document as pending", () => {
+    const message = toSessionMessage(row, new Date("2026-12-03T10:05:00Z"));
+
+    expect(message.documentStatus).toBe("pending");
   });
 });
