@@ -1,6 +1,7 @@
 import { domainError, err, ok } from "@wayfinder/domain";
 import type {
   DocumentChunkSearch,
+  FlowChunkCount,
   IDocumentChunkRepository,
   NewDocumentChunk,
   Result,
@@ -9,6 +10,7 @@ import type {
 import {
   and,
   cosineDistance,
+  count,
   countDistinct,
   desc,
   eq,
@@ -118,6 +120,20 @@ export class DrizzleDocumentChunksRepository implements IDocumentChunkRepository
     } catch (cause) {
       logRepoError("DrizzleDocumentChunksRepository.search", cause);
       return err(domainError("INFRA_FAILURE", "Failed to search document chunks.", cause));
+    }
+  }
+
+  async countActiveChunksByFlow(flowId: string): Promise<Result<FlowChunkCount[]>> {
+    try {
+      const rows = await this.db
+        .select({ storagePath: kb_document_chunks.storage_path, chunks: count() })
+        .from(kb_document_chunks)
+        .where(and(eq(kb_document_chunks.flow_id, flowId), eq(kb_document_chunks.status, "active")))
+        .groupBy(kb_document_chunks.storage_path);
+      return ok(rows.map((row) => ({ storagePath: row.storagePath, chunks: Number(row.chunks) })));
+    } catch (cause) {
+      logRepoError("DrizzleDocumentChunksRepository.countActiveChunksByFlow", cause);
+      return err(domainError("INFRA_FAILURE", "Failed to count the flow's indexed chunks.", cause));
     }
   }
 

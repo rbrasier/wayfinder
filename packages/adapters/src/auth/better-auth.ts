@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { MicrosoftEntraIDProfile } from "better-auth/social-providers";
 import { isEntraConfigured, type AuthConfig as AuthMethodsConfig } from "@wayfinder/domain";
 import type { Database } from "../db/client";
 import { core_accounts, core_sessions, core_users, core_verification_tokens } from "../db/schema/core";
+import { oidcOAuthConfig, type OidcProviderOptions } from "./oidc-provider";
 import { applyEntraPrecedence } from "./entra-precedence";
 import { userInfoFromIdToken } from "./entra-user-info";
 import { enforceSessionConcurrency } from "./session-concurrency";
@@ -31,6 +33,8 @@ export interface CreateAuthOptions {
   readonly authMethod: AuthMethod;
   readonly authConfig: AuthMethodsConfig;
   readonly entraAuthority?: string;
+  // Env-only, resolved by oidcProviderFor; null or absent offers no OIDC sign-in.
+  readonly oidc?: OidcProviderOptions | null;
   // Shared with the cached session resolver so an eviction takes effect on the
   // evicted device's next request rather than at the end of the cache TTL.
   readonly sessionRevocations: SessionRevocationRegistry;
@@ -174,6 +178,9 @@ export const createAuth = (db: Database, config: CreateAuthOptions): Auth => {
       // user instead of creating a duplicate (ADR-025).
       accountLinking: {
         enabled: true,
+        // OIDC is deliberately absent: an untrusted provider links only when it
+        // asserts email_verified, and a generic provider may let its users set
+        // any address (see oidcUserInfoFromIdToken).
         trustedProviders: ["microsoft"],
         // Better Auth otherwise refuses to link unless the local row already has
         // `emailVerified: true`, which Wayfinder never sets — no verification
@@ -282,5 +289,6 @@ export const createAuth = (db: Database, config: CreateAuthOptions): Auth => {
           },
         }
       : {}),
+    ...(config.oidc ? { plugins: [genericOAuth({ config: [oidcOAuthConfig(config.oidc)] })] } : {}),
   }) as unknown as Auth;
 };

@@ -319,6 +319,9 @@ export const app_session_messages = pgTable(
     step_node_id: uuid("step_node_id"),
     document: jsonb("document").$type<SessionDocument>(),
     document_status: text("document_status", { enum: ["pending", "complete", "failed"] }),
+    // When document_status was last written; a pending status older than the
+    // stale window reads as failed (see effectiveDocumentStatus).
+    document_status_changed_at: timestamp("document_status_changed_at", { withTimezone: true }),
     ai_payload: jsonb("ai_payload").$type<AiTurnPayload>(),
     // Monotonic per-session cursor for real-time replay (scaling wall #2). A
     // global bigserial is strictly increasing within any one session, so an SSE
@@ -618,21 +621,6 @@ export const app_usage_budgets = pgTable(
     by_user: index("app_usage_budgets_user_id_idx").on(t.user_id),
   }),
 );
-
-export const admin_system_settings = pgTable(
-  "admin_system_settings",
-  {
-    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-    key: text("key").notNull(),
-    value: text("value").notNull(),
-    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => ({
-    key_unique: unique("admin_system_settings_key_unique").on(t.key),
-  }),
-);
-
 
 // Extraction batch engine (ADR-033 §5, extraction-flows-2). Three tables isolate
 // the whole paradigm: a run aggregate, one row per input file (the unit of

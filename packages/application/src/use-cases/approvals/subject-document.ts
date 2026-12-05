@@ -1,3 +1,9 @@
+import {
+  domainError,
+  err,
+  ok,
+  type Result,
+} from "@wayfinder/domain";
 import type {
   ConversationalNodeConfig,
   IApprovalRepository,
@@ -18,6 +24,32 @@ export interface SubjectDocumentDeps {
   sessionStepOutputs: ISessionStepOutputRepository;
   objectStorage: IObjectStorage;
 }
+
+export const SUBJECT_DOCUMENT_PENDING_MESSAGE = "The document is still being generated. Try again in a moment.";
+export const SUBJECT_DOCUMENT_FAILED_MESSAGE =
+  "The latest document could not be generated. Regenerate it, or request changes, before approving.";
+
+// Whether the subject step's latest generation has settled into a document that
+// can be approved. Proceed returns before that document exists, and the newest
+// message that does carry one is the previous version, so approving while the
+// latest generation is pending or failed would sign the wrong document. A
+// missing or legacy status (written before document_status existed) reads as
+// ready. Read failures do not block: the decision itself still validates.
+export const subjectDocumentReady = async (
+  sessionMessages: ISessionMessageRepository | undefined,
+  sessionId: string,
+  subjectNodeId: string | null,
+): Promise<Result<void>> => {
+  if (!sessionMessages || !subjectNodeId) return ok(undefined);
+  const listed = await sessionMessages.listBySession(sessionId);
+  if (listed.error) return ok(undefined);
+  const latest = [...listed.data]
+    .reverse()
+    .find((message) => message.role === "assistant" && message.stepNodeId === subjectNodeId);
+  if (latest?.documentStatus === "pending") return err(domainError("VALIDATION_FAILED", SUBJECT_DOCUMENT_PENDING_MESSAGE));
+  if (latest?.documentStatus === "failed") return err(domainError("VALIDATION_FAILED", SUBJECT_DOCUMENT_FAILED_MESSAGE));
+  return ok(undefined);
+};
 
 // The document an approval signs, ready to re-render: the latest generated
 // message for the subject step, its template and fields. Shared by the

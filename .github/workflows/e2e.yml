@@ -105,6 +105,12 @@ jobs:
       # Points Entra sign-in at the mock identity provider started below, so the
       # account-linking spec can drive a real OAuth code flow without Azure.
       ENTRA_AUTHORITY: http://localhost:4001/entra
+      # OIDC sign-in against the mock provider (mocks/oidc/provider.mjs), for
+      # the OIDC spec. Env-only, so it is on for the whole run: every spec sees
+      # a "Sign in with SSO" button on /login.
+      OIDC_ISSUER: http://localhost:4001/oidc
+      OIDC_CLIENT_ID: mock-client
+      OIDC_CLIENT_SECRET: mock-secret
       MOCKS_PORT: "4001"
       USE_REAL_AI: ${{ inputs.use_real_ai == true && 'true' || 'false' }}
       BASE_URL: http://localhost:3000

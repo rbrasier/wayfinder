@@ -11,6 +11,8 @@ import { messageTextSegments } from "./message-segments";
 import { DocumentCard } from "./document-card";
 import { AiTaskOutputCard } from "./ai-task-output-card";
 import { EmailSentCard } from "./email-sent-card";
+import { StepResultCard } from "./step-result-card";
+import { isResultStepType, stepOutcomeOf } from "@/lib/step-result";
 import { AiTaskReviewPrompt } from "./ai-task-review-prompt";
 import { AutomationStepPending } from "./automation-step-pending";
 import { automationResultView } from "./automation-step-state";
@@ -454,6 +456,7 @@ export function MessageFeed({
               {signedDocument?.document && (
                 <DocumentCard
                   sessionId={sessionId}
+                  isSignedCopy
                   messageId={signedDocument.id}
                   document={signedDocument.document}
                   documentGenerationConfidence={
@@ -520,6 +523,9 @@ export function MessageFeed({
               )}
               {node && automationView === "card" && node.type === "email" && (
                 <EmailSentCard messageId={msg.id} stepName={node.name} />
+              )}
+              {node && isResultStepType(node.type) && msg.role === "system" && stepOutcomeOf(msg.content, msg.aiPayload?.stepOutcome) && (
+                <StepResultCard messageId={msg.id} stepName={node.name} nodeType={node.type as "auto" | "mcp"} />
               )}
               {isAdvancingMsg && node && node.type !== "ai_task" && !isNeverDone && isStructuredNode && (
                 <RecordCard
