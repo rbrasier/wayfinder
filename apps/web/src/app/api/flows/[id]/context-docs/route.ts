@@ -42,7 +42,7 @@ async function handlePOST(
   }
   if (!ALLOWED_MIME_TYPES.has(file.type)) {
     return NextResponse.json(
-      { error: "Only PDF, DOCX, TXT, and Markdown files are supported." },
+      { error: "Only PDF, DOCX, XLSX, TXT and Markdown files are supported." },
       { status: 400 },
     );
   }

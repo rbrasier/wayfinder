@@ -74,6 +74,7 @@ describe("CaptureStructuredStepOutput", () => {
     const result = await useCase.execute({ ...baseInput, node: makeNode(structuredConfig) });
 
     expect(result.error).toBeUndefined();
+    expect(result.data?.extractionError).toBeNull();
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({
       sessionId: "session-1",
@@ -116,6 +117,51 @@ describe("CaptureStructuredStepOutput", () => {
     expect(result.error).toBeUndefined();
     expect(languageModel.generateObject).not.toHaveBeenCalled();
     expect(created[0]!.fields).toEqual([]);
+  });
+
+  const turnRecorded = (contextGathered: { key: string; value: string }[], stepNodeId = "node-1") => ({
+    role: "assistant" as const,
+    content: "Recorded.",
+    stepNodeId,
+    aiPayload: { response: "Recorded.", rationale: "", stepCompleteConfidence: 90, contextGathered },
+  });
+
+  it("fills a field the extraction left blank from the step's own turn, matched by key or label", async () => {
+    const { repo, created } = makeRepo();
+    const languageModel = makeLanguageModel({ decision: "Approved", owner: "" });
+    const useCase = new CaptureStructuredStepOutput(languageModel, repo);
+
+    const result = await useCase.execute({
+      ...baseInput,
+      node: makeNode(structuredConfig),
+      messages: [
+        ...baseInput.messages,
+        turnRecorded([{ key: "Owner", value: "old@acme.com" }, { key: "decision", value: "Pending" }]),
+        turnRecorded([{ key: "owner", value: "alex@acme.com" }]),
+        turnRecorded([{ key: "owner", value: "other-step@acme.com" }], "node-2"),
+      ],
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(created[0]!.fields.map((field) => field.value)).toEqual(["Approved", "alex@acme.com"]);
+  });
+
+  it("persists the turn's values when the extraction fails", async () => {
+    const { repo, created } = makeRepo();
+    const languageModel = makeLanguageModel({}, true);
+    const useCase = new CaptureStructuredStepOutput(languageModel, repo);
+
+    const result = await useCase.execute({
+      ...baseInput,
+      node: makeNode(structuredConfig),
+      messages: [...baseInput.messages, turnRecorded([{ key: "decision", value: "Approved" }])],
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(created[0]!.fields.map((field) => field.value)).toEqual(["Approved", ""]);
+    // The record is a partial stand-in; the caller must still be able to report
+    // the extraction that failed.
+    expect(result.data?.extractionError?.code).toBe("INFRA_FAILURE");
   });
 
   it("propagates an extraction failure", async () => {

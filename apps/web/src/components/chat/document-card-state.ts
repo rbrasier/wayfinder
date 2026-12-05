@@ -41,6 +41,18 @@ export interface EditAffordanceInput {
 export const showsEditAffordance = (input: EditAffordanceInput): boolean =>
   input.canEditDocuments && input.allowManualEdit && !input.isOnApprovalNode;
 
+export interface SignaturesPanelInput {
+  pdfStatus: "rendered" | "frozen" | "superseded" | "failed" | null;
+  // The copy offered again under a granted approval decision.
+  isSignedCopy: boolean;
+}
+
+// Certificate signing freezes the PDF, so a frozen document always carries its
+// signatures. A drawn or attested signature leaves the PDF rendered (or absent)
+// — the signed copy under the decision is the card that shows it.
+export const showsSignaturesPanel = (input: SignaturesPanelInput): boolean =>
+  input.pdfStatus === "frozen" || input.isSignedCopy;
+
 export interface DownloadOption {
   format: "pdf" | "original";
   label: string;

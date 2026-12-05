@@ -96,7 +96,7 @@ const seed = async (options: { method: SignatureMethod; slot?: boolean }) => {
       drawnSignatures,
     },
   );
-  return { sut, approvals, drawnSignatures, approvalId: created.data!.id };
+  return { sut, approvals, drawnSignatures, messages, approvalId: created.data!.id };
 };
 
 const drawing = (userId: string): DrawnSignature => ({
@@ -198,6 +198,56 @@ describe("DecideApproval — signature methods", () => {
     const { sut, approvalId } = await seed({ method: "certificate" });
 
     const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "rejected" });
+
+    expect(result.error).toBeUndefined();
+  });
+});
+
+// When Proceed returns before document generation finishes (a proxy may end a
+// silent request), an approver could otherwise sign before the document
+// exists, and the signature would have nowhere to land.
+describe("DecideApproval — subject document still generating", () => {
+  it("refuses to approve while the step's document is still being generated", async () => {
+    const { sut, approvals, drawnSignatures, messages, approvalId } = await seed({ method: "drawn" });
+    drawnSignatures.rows.set("manager-1", drawing("manager-1"));
+    await messages.create({ sessionId: "session-1", role: "assistant", content: "Drafted.", stepNodeId: "node-draft", documentStatus: "pending" });
+
+    const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(result.error?.message).toMatch(/still being generated/i);
+    expect(approvals.rows.get(approvalId)!.status).toBe("pending");
+  });
+
+  it("approves once the document has been generated", async () => {
+    const { sut, drawnSignatures, messages, approvalId } = await seed({ method: "drawn" });
+    drawnSignatures.rows.set("manager-1", drawing("manager-1"));
+    await messages.create({ sessionId: "session-1", role: "assistant", content: "Drafted.", stepNodeId: "node-draft", documentStatus: "complete" });
+
+    const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(result.error).toBeUndefined();
+  });
+
+  // A failed generation leaves the previous version as the newest document, so
+  // approving would sign that.
+  it("refuses to approve when the step's latest document failed to generate", async () => {
+    const { sut, approvals, drawnSignatures, messages, approvalId } = await seed({ method: "drawn" });
+    drawnSignatures.rows.set("manager-1", drawing("manager-1"));
+    await messages.create({ sessionId: "session-1", role: "assistant", content: "Drafted.", stepNodeId: "node-draft", documentStatus: "failed" });
+
+    const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "approved" });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(result.error?.message).toMatch(/could not be generated/i);
+    expect(approvals.rows.get(approvalId)!.status).toBe("pending");
+  });
+
+  it("still lets the approver request changes while it generates", async () => {
+    const { sut, messages, approvalId } = await seed({ method: "drawn" });
+    await messages.create({ sessionId: "session-1", role: "assistant", content: "Drafted.", stepNodeId: "node-draft", documentStatus: "pending" });
+
+    const result = await sut.execute({ approvalId, decidedByUserId: "manager-1", decision: "changes_requested", comment: "Fix the dates." });
 
     expect(result.error).toBeUndefined();
   });

@@ -28,6 +28,19 @@ describe("buildClaimPendingStatement", () => {
     expect(params).toContain(10);
   });
 
+  // Grouping a many-files-per-record run is a slow model call made after the
+  // documents are stored. A document claimed before its record exists is
+  // extracted with nowhere to put the fields, which are then lost while the
+  // document reads complete, so nothing is claimed until the run has records.
+  it("claims nothing until the run's records are seeded", () => {
+    const { sql, params } = render("run-1", 10);
+    const text = sql.toLowerCase();
+
+    expect(text).toContain("exists");
+    expect(text).toContain("app_extraction_records");
+    expect(params.filter((param) => param === "run-1")).toHaveLength(2);
+  });
+
   it("bounds and orders the claimed batch", () => {
     const { sql } = render("run-1", 5);
     const text = sql.toLowerCase();

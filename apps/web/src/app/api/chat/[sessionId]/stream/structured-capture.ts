@@ -64,6 +64,17 @@ export async function captureStructuredRecord(input: CaptureStructuredRecordInpu
         page: `api/chat/${session.id}/stream`,
         metadata: { sessionId: session.id, nodeId: node.id, errorCode: result.error.code },
       });
+      return;
+    }
+    const { extractionError } = result.data;
+    if (extractionError) {
+      await container.services.errorLogger.log({
+        level: "warn",
+        message: `Structured record saved from the step's recorded values after extraction failed: ${extractionError.message}`,
+        stack: extractionError.cause instanceof Error ? extractionError.cause.stack ?? null : null,
+        page: `api/chat/${session.id}/stream`,
+        metadata: { sessionId: session.id, nodeId: node.id, errorCode: extractionError.code },
+      });
     }
   } catch (cause) {
     await container.services.errorLogger.log({

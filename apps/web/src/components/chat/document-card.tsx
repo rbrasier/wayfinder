@@ -9,7 +9,7 @@ import { DocumentInfoModal } from "./document-info-modal";
 import { DocumentEditDialog } from "./document-edit-dialog";
 import { DocumentEditHistoryModal } from "./document-edit-history-modal";
 import { SignaturesPanel } from "@/components/signatures/signatures-panel";
-import { downloadOptions } from "./document-card-state";
+import { downloadOptions, showsSignaturesPanel } from "./document-card-state";
 
 interface DocumentCardProps {
   messageId: string;
@@ -21,6 +21,8 @@ interface DocumentCardProps {
   onRegenerate?: (messageId: string) => void;
   // Set where the card can show the signatures panel for its session.
   sessionId?: string;
+  // The copy offered again under a granted approval decision.
+  isSignedCopy?: boolean;
 }
 
 export function DocumentCard({
@@ -31,6 +33,7 @@ export function DocumentCard({
   onEdited,
   onRegenerate,
   sessionId,
+  isSignedCopy = false,
 }: DocumentCardProps) {
   const [isUnavailable, setIsUnavailable] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -150,7 +153,10 @@ export function DocumentCard({
             </>
           )}
         </div>
-        {sessionId && document.pdf?.status === "frozen" && <SignaturesPanel sessionId={sessionId} />}
+        {sessionId &&
+          showsSignaturesPanel({ pdfStatus: document.pdf?.status ?? null, isSignedCopy }) && (
+            <SignaturesPanel sessionId={sessionId} messageId={messageId} />
+          )}
       </div>
 
       {canEdit && (

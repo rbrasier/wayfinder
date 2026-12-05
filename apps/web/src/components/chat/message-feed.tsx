@@ -454,6 +454,7 @@ export function MessageFeed({
               {signedDocument?.document && (
                 <DocumentCard
                   sessionId={sessionId}
+                  isSignedCopy
                   messageId={signedDocument.id}
                   document={signedDocument.document}
                   documentGenerationConfidence={
