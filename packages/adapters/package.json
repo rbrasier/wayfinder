@@ -17,6 +17,10 @@
     "./db": {
       "types": "./src/db/index.ts",
       "default": "./src/db/index.ts"
+    },
+    "./telemetry": {
+      "types": "./src/telemetry/index.ts",
+      "default": "./src/telemetry/index.ts"
     }
   },
   "scripts": {
@@ -36,11 +40,9 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.218.0",
     "@opentelemetry/instrumentation-express": "^0.66.0",
     "@opentelemetry/instrumentation-http": "^0.222.0",
-    "@opentelemetry/instrumentation-pg": "^0.73.0",
-    "@opentelemetry/resources": "^2.7.1",
+    "@opentelemetry/instrumentation-undici": "~0.32.0",
     "@opentelemetry/sdk-node": "^0.218.0",
     "@opentelemetry/sdk-trace-node": "^2.7.1",
-    "@opentelemetry/semantic-conventions": "^1.41.1",
     "@types/lodash": "^4.17.24",
     "@wayfinder/domain": "workspace:*",
     "@wayfinder/shared": "workspace:*",

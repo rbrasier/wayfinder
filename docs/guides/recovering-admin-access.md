@@ -30,10 +30,18 @@ Sign-in fails at Microsoft, email/password is either switched off or has no
 credential to check, and **Settings → General → Authentication** — the one place
 those settings can be changed — sits behind the login that no longer works.
 
+**OpenID Connect sign-in works the same way.** The first sign-in through the
+provider set in `OIDC_ISSUER` (Cognito, Keycloak, Okta, Auth0 and the like) also
+deletes the account's password, so administrators who have moved onto it have
+none left when that provider fails: an expired client secret, a deleted client,
+a changed redirect URL or an unreachable issuer. The recovery below is the same.
+OIDC is configured in the environment, not in Settings, so fix it in `.env`
+and restart.
+
 ### Symptoms
 
-- **Sign in with Microsoft** returns an error from Microsoft, or bounces back to
-  `/login`.
+- **Sign in with Microsoft** (or **Sign in with** your OIDC provider) returns an
+  error from the provider, or bounces back to `/login`.
 - Email and password are rejected for an administrator who is certain they are
   correct.
 - The login page shows only the Microsoft button, with no email/password form.

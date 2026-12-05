@@ -256,6 +256,18 @@ full upgrade sequence.
   or set `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`. A stored
   config always wins over the environment. For a sovereign cloud, override
   `ENTRA_AUTHORITY`.
+- **Any other OpenID Connect provider** (Okta, Auth0, Keycloak) can sign people
+  in alongside or instead of Entra, configured in the environment only:
+  `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, with
+  `${BETTER_AUTH_URL}/api/auth/callback/oidc` as the redirect URI and
+  `${BETTER_AUTH_URL}/login` as the post-logout redirect. It links only to
+  existing accounts whose address the provider reports as verified — see
+  [`.env.example`](../../.env.example).
+- **Tracing**: set `OTEL_EXPORTER_OTLP_ENDPOINT` (and `OTEL_EXPORTER_OTLP_HEADERS`
+  if the collector needs a key) on both container apps to send OpenTelemetry
+  traces over OTLP/HTTP, for example to an OpenTelemetry Collector that forwards
+  to Application Insights. What is sent, and what is redacted first, is listed
+  in [`.env.example`](../../.env.example).
 - **Microsoft 365 email** is supported too: `SMTP_TRANSPORT_MODE=oauth2` with the
   `M365_*` variables sends via Exchange Online over XOAUTH2.
 

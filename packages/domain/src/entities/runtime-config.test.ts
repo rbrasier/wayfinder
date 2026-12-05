@@ -120,7 +120,7 @@ describe("isAtLeastOneMethodEnabled", () => {
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, false)).toBe(true);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(true);
   });
 
   it("is true when only Entra is enabled", () => {
@@ -132,7 +132,7 @@ describe("isAtLeastOneMethodEnabled", () => {
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, false)).toBe(true);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(true);
   });
 
   it("is false when both methods are disabled", () => {
@@ -144,7 +144,7 @@ describe("isAtLeastOneMethodEnabled", () => {
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, false)).toBe(false);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(false);
   });
 
   it("counts PKI as the sole method when its environment gate is satisfied", () => {
@@ -157,7 +157,7 @@ describe("isAtLeastOneMethodEnabled", () => {
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, true)).toBe(true);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: true, oidcSignIn: false })).toBe(true);
   });
 
   // The lockout this guard exists to prevent: an admin leaves PKI as the only
@@ -172,7 +172,22 @@ describe("isAtLeastOneMethodEnabled", () => {
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, false)).toBe(false);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(false);
+  });
+
+  // OIDC sign-in is configured in the environment only, so it has no flag on
+  // AuthConfig; a deployment that signs in only through OIDC must still be able
+  // to turn email/password and Entra off.
+  it("counts a configured OIDC sign-in as the sole method", () => {
+    const config: AuthConfig = {
+      emailPasswordEnabled: false,
+      entraEnabled: false,
+      entra: blankEntra,
+      ...pkiOff,
+      sessionPolicy,
+    };
+
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: true })).toBe(true);
   });
 });
 

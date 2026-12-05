@@ -5,6 +5,8 @@ import type {
   FlowNode,
   IFlowEdgeRepository,
   IFlowNodeRepository,
+  ISessionEventBus,
+  ISessionMessageRepository,
   ISessionRepository,
   ISessionStepOutputRepository,
   PendingExecutions,
@@ -444,5 +446,94 @@ describe("ApplyAutoNodeResult", () => {
 
     expect(result.data?.applied).toBe(true);
     expect(stepOutputs.create).toHaveBeenCalled();
+  });
+});
+
+describe("ApplyAutoNodeResult outcome message", () => {
+  const withRequest = (): PendingExecutions => ({
+    "corr-1": { ...pending()["corr-1"]!, request: { category: "IT Hardware" } },
+  });
+
+  const makeOutcomeMessages = () => {
+    const create = vi.fn().mockResolvedValue(ok({ id: "msg-9", seq: 9 }));
+    const publish = vi.fn().mockResolvedValue(ok(undefined));
+    return {
+      deps: { sessionMessages: { create } as unknown as ISessionMessageRepository, sessionEvents: { publish } as unknown as ISessionEventBus },
+      create,
+      publish,
+    };
+  };
+
+  const nodesReturning = (node: FlowNode): IFlowNodeRepository =>
+    ({ findById: vi.fn().mockResolvedValue(ok(node)) }) as unknown as IFlowNodeRepository;
+
+  const apply = (
+    outcome: ReturnType<typeof makeOutcomeMessages>,
+    input: { status: "completed" | "failed"; data?: Record<string, unknown>; message?: string; correlationId?: string },
+    nodes: IFlowNodeRepository = makeNodes(),
+  ) =>
+    new ApplyAutoNodeResult(
+      makeSessions(makeSession(withRequest())).repo,
+      nodes,
+      makeEdges([edge("node-1", "node-2")]),
+      makeStepOutputs(),
+      undefined,
+      undefined,
+      outcome.deps,
+    ).execute({ sessionId: "sess-1", correlationId: input.correlationId ?? "corr-1", nodeId: "node-1", status: input.status, data: input.data ?? {}, message: input.message });
+
+  it("records a completed result in the chat with what was sent, what came back and its outcome", async () => {
+    const outcome = makeOutcomeMessages();
+
+    await apply(outcome, { status: "completed", data: { vendor: "Acme", tier: "Gold" } });
+
+    expect(outcome.create).toHaveBeenCalledWith({
+      sessionId: "sess-1",
+      role: "system",
+      content: "Completed automated step: Vendor lookup.",
+      stepNodeId: "node-1",
+      aiPayload: {
+        response: "",
+        rationale: "",
+        stepCompleteConfidence: 0,
+        contextGathered: [
+          { key: "Vendor lookup: Vendor", value: "Acme" },
+          { key: "Vendor lookup: Tier", value: "Gold" },
+        ],
+        stepRequest: { category: "IT Hardware" },
+        stepOutcome: "completed",
+      },
+    });
+    expect(outcome.publish).toHaveBeenCalledWith("sess-1", { type: "message.created", seq: 9 });
+    expect(outcome.publish).toHaveBeenCalledWith("sess-1", { type: "session.updated" });
+  });
+
+  it("records a failed result with the reason and no gathered context", async () => {
+    const outcome = makeOutcomeMessages();
+
+    await apply(outcome, { status: "failed", message: "the workflow timed out" });
+
+    expect(outcome.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "This automated step (Vendor lookup) could not finish: the workflow timed out.",
+        aiPayload: expect.objectContaining({ contextGathered: [], stepRequest: { category: "IT Hardware" }, stepOutcome: "failed" }),
+      }),
+    );
+  });
+
+  it("records nothing for a stale or repeated result", async () => {
+    const outcome = makeOutcomeMessages();
+
+    await apply(outcome, { status: "completed", correlationId: "corr-gone" });
+
+    expect(outcome.create).not.toHaveBeenCalled();
+  });
+
+  it("leaves an MCP step's message to the MCP worker", async () => {
+    const outcome = makeOutcomeMessages();
+
+    await apply(outcome, { status: "completed", data: { output: "x" } }, nodesReturning({ ...autoNode, type: "mcp" }));
+
+    expect(outcome.create).not.toHaveBeenCalled();
   });
 });

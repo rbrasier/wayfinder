@@ -9,7 +9,7 @@ import {
 } from "@wayfinder/domain";
 import { buildRenderData } from "../document/render-data";
 import { loadSlotImages } from "../approvals/approval-values";
-import { loadSubjectDocument, subjectRenderValues } from "../approvals/subject-document";
+import { loadSubjectDocument, subjectDocumentReady, subjectRenderValues } from "../approvals/subject-document";
 import type { CertificateSigningDeps } from "./certificate-signing-deps";
 
 // Written into each undecided slot before conversion so its position can be
@@ -32,6 +32,10 @@ export const freezeDocumentForSigning = async (
   approval: Approval,
   subjectNodeId: string,
 ): Promise<Result<FrozenDocument>> => {
+  // Both certificate legs come through here; a regeneration can begin after the
+  // approver set off to their provider, and the newest document is then stale.
+  const ready = await subjectDocumentReady(deps.sessionMessages, approval.sessionId, subjectNodeId);
+  if (ready.error) return ready;
   const subject = await loadSubjectDocument(deps, approval.sessionId, subjectNodeId);
   if (!subject) return err(domainError("VALIDATION_FAILED", "There is no document to sign yet."));
 

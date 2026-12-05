@@ -8,7 +8,7 @@ import {
   type SystemSetting,
 } from "@wayfinder/domain";
 import type { Database } from "../db/client";
-import { admin_system_settings } from "../db/schema/wayfinder";
+import { admin_system_settings } from "../db/schema/admin";
 
 const toEntity = (row: typeof admin_system_settings.$inferSelect): SystemSetting => ({
   key: row.key,

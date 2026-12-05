@@ -18,11 +18,15 @@ const authoriseRead = async (ctx: TrpcContext & { userId: string }, sessionId: s
 };
 
 const sessionInput = z.object({ sessionId: z.string().guid() });
+// A document card lists only the signatures on its own document.
+const listInput = sessionInput.extend({ messageId: z.string().guid().optional() });
 
 export const signaturesRouter = router({
-  listForSession: authenticatedProcedure.input(sessionInput).query(async ({ ctx, input }) => {
+  listForSession: authenticatedProcedure.input(listInput).query(async ({ ctx, input }) => {
     await authoriseRead(ctx, input.sessionId);
-    const result = await ctx.container.useCases.listSessionSignatures.execute(input.sessionId);
+    const result = await ctx.container.useCases.listSessionSignatures.execute(input.sessionId, {
+      messageId: input.messageId,
+    });
     if (result.error) throw toTrpcError(result.error);
     return result.data;
   }),
