@@ -20,7 +20,7 @@ type Container = ReturnType<typeof getContainer>;
 
 // Gives a conversational step its opening message when an unattended run hands
 // it to a person, exactly as a scheduled fire does.
-const prepareConversationalStep = async (container: Container, session: Session, node: FlowNode) => {
+export const prepareConversationalStep = async (container: Container, session: Session, node: FlowNode) => {
   const loaded = await container.useCases.getSession.execute(session.id);
   if (loaded.error || !loaded.data) return;
   const aiConfig = await container.runtimeConfig.getAiConfig();

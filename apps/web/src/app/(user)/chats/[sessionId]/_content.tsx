@@ -263,7 +263,8 @@ export function ChatSessionContent({ sessionId }: { sessionId: string }) {
   // and the worker will post the outcome (ADR-062 §3).
   const pendingMcpNodeName = useMemo(() => {
     const node = rawNodes.find((candidate) => candidate.id === currentNodeId);
-    if (!node || node.type !== "mcp") return null;
+    // Auto steps wait the same way (an n8n workflow's callback, or an A2A agent's task).
+    if (!node || (node.type !== "mcp" && node.type !== "auto")) return null;
     const pending = Object.values(sessionData?.session.pendingExecutions ?? {});
     return pending.some((entry) => entry.nodeId === node.id) ? node.name : null;
   }, [rawNodes, currentNodeId, sessionData?.session.pendingExecutions]);

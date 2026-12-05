@@ -8,6 +8,7 @@ import {
 } from "@wayfinder/domain";
 import { signingState, type CertificateSigningDeps } from "./certificate-signing-deps";
 import { resolveSigningSlot } from "./signing-slot";
+import { subjectDocumentReady } from "../approvals/subject-document";
 
 export interface StartCertificateSigningInput {
   approvalId: string;
@@ -45,6 +46,8 @@ export class StartCertificateSigning {
     }
     const slot = await resolveSigningSlot(this.deps.flowNodes, this.deps.resolveSubject, approval);
     if (!slot?.subjectNodeId) return err(domainError("VALIDATION_FAILED", "This step has no signature to sign."));
+    const ready = await subjectDocumentReady(this.deps.sessionMessages, approval.sessionId, slot.subjectNodeId);
+    if (ready.error) return ready;
 
     const drawing = await this.deps.drawnSignatures.findByUserId(input.userId);
     const state = signingState(approval.id, this.deps.randomToken());

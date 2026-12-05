@@ -8,6 +8,7 @@ export const SESSION_UPLOADS_DEFAULT_TOTAL_BUDGET_CHARS = 65_536;
 export const SESSION_UPLOADS_ALLOWED_MIME_TYPES = [
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "text/plain",
   "text/markdown",
 ] as const;

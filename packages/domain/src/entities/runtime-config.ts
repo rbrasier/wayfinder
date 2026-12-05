@@ -190,6 +190,21 @@ export interface N8nConfig {
   apiKey: string;
 }
 
+// The A2A agents agent steps may call (executor "a2a"). Deployment settings,
+// read from the environment: A2A_AGENT_CARD_URLS lists the agents' Agent Card
+// URLs, and A2A_AUTH_TOKEN, when set, is sent as a bearer token to those agents
+// (and only to them: an agent's endpoint must share its card's origin).
+export interface A2aConfig {
+  agentCardUrls: string[];
+  authToken: string | null;
+}
+
+export const isA2aConfigured = (config: A2aConfig | null | undefined): config is A2aConfig =>
+  !!config && config.agentCardUrls.length > 0;
+
+// Default wait for an agent step whose author set no limit.
+export const DEFAULT_A2A_DEADLINE_SECONDS = 900;
+
 // n8n is only reachable with both a base URL and an API key.
 export const isN8nConfigured = (config: N8nConfig): boolean =>
   config.baseUrl.length > 0 && config.apiKey.length > 0;
