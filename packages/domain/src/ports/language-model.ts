@@ -56,6 +56,9 @@ export interface GenerateTextInput {
   readonly prompt?: string;
   readonly messages?: ChatMessage[];
   readonly maxTokens?: number;
+  // "off" for a call that only writes prose: the model's own reasoning would
+  // otherwise spend the output budget and the time a caller is waiting on.
+  readonly reasoning?: "off";
 }
 
 export interface StreamTextInput {

@@ -5,6 +5,11 @@ import type { z } from "zod";
 // recording, quota enforcement, Langfuse tracing, and the concurrency governor
 // all apply as decorators (ADR-026) — this file no longer carries any of that
 // plumbing.
+
+// One turn is a single object: the reply plus every field extracted so far. On a
+// template step with dozens of narrative fields that outgrows the provider's
+// default output cap, and a cut-off object fails to parse, so the turn was lost.
+const TURN_MAX_OUTPUT_TOKENS = 16_000;
 export interface StreamTurnInput<Schema extends z.ZodTypeAny> {
   llm: ILanguageModel;
   purpose: string;
@@ -44,6 +49,7 @@ export async function streamTurn<Schema extends z.ZodTypeAny>(
     model: input.model,
     schema: input.schema,
     messages: messagesWithCachedSystem,
+    maxTokens: TURN_MAX_OUTPUT_TOKENS,
     onError: ({ error }) => {
       streamError = error;
     },
