@@ -22,6 +22,9 @@ const advisoryFloors = [
   { advisory: "GHSA-474x-hrwr-fgx4", packageName: "fast-xml-parser", from: "0.0.0", fixed: "5.12.0" },
   { advisory: "GHSA-ghv9-86vm-4v8m", packageName: "cross-spawn", from: "7.0.0", fixed: "7.1.0" },
   { advisory: "GHSA-cf2h-pxjq-68xw", packageName: "minimatch", from: "11.0.0", fixed: "11.0.7" },
+  { advisory: "GHSA-3924-r96c-gp9w", packageName: "minimatch", from: "11.0.6", fixed: "11.0.10" },
+  { advisory: "GHSA-p4f5-76q4-ffq7", packageName: "vite", from: "4.0.0", fixed: "6.4.6" },
+  { advisory: "GHSA-p4f5-76q4-ffq7", packageName: "vite", from: "8.3.0", fixed: "8.3.7" },
 ];
 
 const vulnerableVersions = (resolved) =>
@@ -58,5 +61,13 @@ describe("lockfile advisory floors", () => {
 
   it("ignores minimatch lines that predate the vulnerable preprocessing", () => {
     assert.deepEqual(vulnerableVersions({ minimatch: ["3.1.5"] }), []);
+  });
+
+  // GHSA-p4f5-76q4-ffq7 was fixed per line, so each line has its own floor.
+  it("flags each vulnerable vite line and passes the patched ones", () => {
+    assert.deepEqual(vulnerableVersions({ vite: ["6.4.5", "6.4.6", "8.3.5", "8.4.4"] }), [
+      "vite@6.4.5 (GHSA-p4f5-76q4-ffq7, fixed in 6.4.6)",
+      "vite@8.3.5 (GHSA-p4f5-76q4-ffq7, fixed in 8.3.7)",
+    ]);
   });
 });
