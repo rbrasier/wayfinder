@@ -62,6 +62,7 @@ export * from "./session";
 export * from "./unattended-run";
 export * from "./session-participant";
 export * from "./session-message";
+export * from "./document-status";
 export * from "./document-edit-summary";
 export * from "./session-event";
 export * from "./session-upload";

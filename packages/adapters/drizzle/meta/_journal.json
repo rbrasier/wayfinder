@@ -456,6 +456,13 @@
       "when": 1794166678928,
       "tag": "0063_digital_signature",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796275194762,
+      "tag": "0064_document_status_changed_at",
+      "breakpoints": true
     }
   ]
 }

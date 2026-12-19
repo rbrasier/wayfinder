@@ -232,6 +232,7 @@ export class GenerateRunDocuments {
         `Records:\n${digest}`,
       ].join("\n\n"),
       maxTokens: NARRATIVE_OUTPUT_TOKENS,
+      reasoning: "off",
     });
 
     if (result.error || result.data.text.trim().length === 0) return NARRATIVE_UNAVAILABLE;
