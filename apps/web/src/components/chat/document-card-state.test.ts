@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downloadOptions, showsDocumentCard, showsEditAffordance } from "./document-card-state";
+import { downloadOptions, showsDocumentCard, showsEditAffordance, showsSignaturesPanel } from "./document-card-state";
 
 describe("showsDocumentCard", () => {
   it("shows the card for a message carrying a document", () => {
@@ -53,6 +53,23 @@ describe("showsEditAffordance", () => {
 
   it("respects a read-only or closed session", () => {
     expect(showsEditAffordance({ ...base, canEditDocuments: false })).toBe(false);
+  });
+});
+
+describe("showsSignaturesPanel", () => {
+  it("shows the panel on a document frozen for certificate signing", () => {
+    expect(showsSignaturesPanel({ pdfStatus: "frozen", isSignedCopy: false })).toBe(true);
+  });
+
+  // A drawn or attested signature never freezes the PDF (ADR-068 §1), so the
+  // signed copy under the approval decision is where it is shown.
+  it("shows the panel on the signed copy under an approval, whatever its PDF", () => {
+    expect(showsSignaturesPanel({ pdfStatus: "rendered", isSignedCopy: true })).toBe(true);
+    expect(showsSignaturesPanel({ pdfStatus: null, isSignedCopy: true })).toBe(true);
+  });
+
+  it("leaves it off an ordinary document", () => {
+    expect(showsSignaturesPanel({ pdfStatus: "rendered", isSignedCopy: false })).toBe(false);
   });
 });
 
