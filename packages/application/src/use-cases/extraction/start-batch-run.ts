@@ -288,10 +288,27 @@ export class StartBatchRun {
     const grouped = await this.groupIntoRecords(input.schema, documents.data, input.files);
     if (grouped.error) return grouped;
 
-    const seeded = await this.runs.seedRecords(run.data.id, this.toRecords(grouped.data));
+    const records = this.toRecords(grouped.data);
+    if (records.length === 0) return this.settleAsExceptions(run.data.id, documents.data);
+
+    const seeded = await this.runs.seedRecords(run.data.id, records);
     if (seeded.error) return seeded;
 
     return this.runs.getRun(run.data.id);
+  }
+
+  // The batch engine claims a run's documents only once the run has records, so
+  // with none every document would wait forever. Each is a file that fits no
+  // record (an exception), which is what processing it would have concluded.
+  private async settleAsExceptions(
+    runId: string,
+    documents: ExtractionDocument[],
+  ): Promise<Result<ExtractionRun>> {
+    for (const document of documents) {
+      const settled = await this.runs.settleDocument(document.id, { status: "complete", error: null }, 0);
+      if (settled.error) return settled;
+    }
+    return this.runs.getRun(runId);
   }
 
   private async loadDraftSchema(

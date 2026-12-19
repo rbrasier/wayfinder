@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  domainError,
+  err,
   ok,
   type ExtractionOutputConfig,
   type ExtractionRecord,
@@ -180,6 +182,16 @@ describe("GenerateRunDocuments", () => {
     expect(summary).toContain("Based on the first 3 of 5 records.\n\nA concise narrative.");
   });
 
+  it("gives the narrative computed counts and tells it to use them", async () => {
+    const deps = buildDeps({ generateSummary: true });
+
+    await deps.useCase.execute({ runId: "run-1", userId: "user-1", costCeilingUsd: 0 });
+
+    const call = (deps.languageModel.generateText.mock.calls[0] as unknown as [{ prompt: string; system: string }])[0];
+    expect(call.prompt).toContain("Facts:\nRecords: 2\nSupplier: given by 1 of 2");
+    expect(call.system).toContain("never count the records yourself");
+  });
+
   it("adds no partial-coverage note when every record fits under the cap", async () => {
     const deps = buildDeps({ generateSummary: true });
 
@@ -187,6 +199,30 @@ describe("GenerateRunDocuments", () => {
 
     const summary = deps.stored.find((entry) => entry.key.endsWith("summary.md"))!.data.toString("utf8");
     expect(summary).not.toContain("Based on the first");
+  });
+
+  // Without an explicit budget the provider sends 4096 output tokens, which a
+  // 15-field, 14-record digest exhausted: the narrative came back cut off or empty.
+  it("gives the narrative an explicit output budget", async () => {
+    const deps = buildDeps({ generateSummary: true });
+
+    await deps.useCase.execute({ runId: "run-1", userId: "user-1", costCeilingUsd: 0 });
+
+    const call = (deps.languageModel.generateText.mock.calls[0] as unknown as [{ maxTokens?: number }])[0];
+    expect(call.maxTokens).toBe(8192);
+  });
+
+  it("says so in the summary when the narrative comes back empty or fails", async () => {
+    for (const reply of [ok({ text: "  ", usage: {} }), err(domainError("AI_PROVIDER_FAILED", "down"))]) {
+      const deps = buildDeps({ generateSummary: true });
+      deps.languageModel.generateText.mockResolvedValueOnce(reply as never);
+
+      await deps.useCase.execute({ runId: "run-1", userId: "user-1", costCeilingUsd: 0 });
+
+      const summary = deps.stored.find((entry) => entry.key.endsWith("summary.md"))!.data.toString("utf8");
+      expect(summary).toContain("## Narrative");
+      expect(summary).toContain("could not be written");
+    }
   });
 
   it("respects the run cost ceiling: no AI narrative when the run has reached it", async () => {
