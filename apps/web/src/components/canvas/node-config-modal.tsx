@@ -196,6 +196,8 @@ export function NodeConfigModal({
   const structuredParsed = parseFieldLines(structuredLines, { disallowSection: true });
 
   const usesN8n = isAuto && values.executor === "n8n";
+  // Agent steps name their own fields, as mock steps do: A2A agents declare none.
+  const usesAgent = isAuto && values.executor === "a2a";
 
   // The Advanced section starts expanded where its contents are the author's
   // likely next action rather than a refinement.
@@ -248,6 +250,9 @@ export function NodeConfigModal({
     { enabled: open && usesN8n && Boolean(values.workflowId) },
   );
   const schema = schemaQuery.data ?? null;
+
+  const agentsQuery = trpc.agents.list.useQuery(undefined, { enabled: open && usesAgent });
+  const agents = agentsQuery.data?.agents ?? [];
 
   const derivedInputs = usesN8n && schema ? schema.inputs : [];
   const regularDerivedInputs = derivedInputs.filter((field) => !isAdvancedField(field.key));
@@ -318,6 +323,7 @@ export function NodeConfigModal({
     Boolean(values.name.trim()) &&
     Boolean(values.instruction.trim()) &&
     (values.executor !== "n8n" || (Boolean(values.workflowId) && Boolean(values.webhookUrl.trim()))) &&
+    (values.executor !== "a2a" || Boolean(values.agentId)) &&
     (usesN8n || (requestParsed.valid && responseParsed.valid));
 
   const scheduledValid =
@@ -595,6 +601,11 @@ export function NodeConfigModal({
                       schemaQuery={schemaQuery}
                       schema={schema}
                       usesN8n={usesN8n}
+                      usesAgent={usesAgent}
+                      agentsQuery={agentsQuery}
+                      agentsConfigured={agentsQuery.data?.configured ?? true}
+                      agents={agents}
+                      selectAgent={(agentId) => set("agentId", agentId || null)}
                       regularDerivedInputs={regularDerivedInputs}
                       advancedDerivedInputs={advancedDerivedInputs}
                       derivedInputs={derivedInputs}

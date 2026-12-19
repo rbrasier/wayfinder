@@ -1,3 +1,4 @@
+import type { A2aTaskHandle } from "../entities/session";
 import type { TemplateField } from "../entities/template-field";
 import type { Result } from "../result";
 
@@ -18,6 +19,9 @@ export interface NodeExecutionInput {
   // AI-generated response; the n8n executor ignores it (the real result arrives
   // via the callback).
   responseFields?: TemplateField[];
+  // executor "a2a" only: the agent's card URL and the step's wait limit.
+  agentId?: string;
+  deadlineSeconds?: number;
 }
 
 export interface NodeExecutionOutput {
@@ -27,6 +31,8 @@ export interface NodeExecutionOutput {
   status: "completed" | "pending" | "pending_approval" | "failed";
   data: Record<string, unknown>;
   message?: string;
+  // executor "a2a", status "pending": the task to poll for the result.
+  a2aTask?: A2aTaskHandle;
 }
 
 export interface INodeExecutor {

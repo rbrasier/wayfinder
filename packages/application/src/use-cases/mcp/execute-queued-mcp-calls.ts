@@ -143,7 +143,7 @@ export class ExecuteQueuedMcpCalls {
     });
     await this.deps.queue.markSucceeded(job.id);
     const note = called.data.sourceStatus ? (STATUS_NOTES[called.data.sourceStatus.kind] ?? "") : "";
-    await this.postMessage(job, `Completed tool step: ${nodeName}.${note}`);
+    await this.postMessage(job, `Completed tool step: ${nodeName}.${note}`, "completed");
   }
 
   // The server is re-checked here, not trusted from enqueue time: an admin can
@@ -186,15 +186,18 @@ export class ExecuteQueuedMcpCalls {
       message: reason,
     });
     await this.deps.queue.markFailed(job.id, reason);
-    await this.postMessage(job, `This tool step (${nodeName}) could not run: ${reason}.`);
+    await this.postMessage(job, `This tool step (${nodeName}) could not run: ${reason}.`, "failed");
   }
 
-  private async postMessage(job: McpCallJob, content: string): Promise<void> {
+  // The arguments ride on the outcome message so the step's result card can show
+  // what was asked as well as what came back.
+  private async postMessage(job: McpCallJob, content: string, stepOutcome: "completed" | "failed"): Promise<void> {
     const created = await this.deps.sessionMessages.create({
       sessionId: job.sessionId,
       role: "system",
       content,
       stepNodeId: job.nodeId,
+      aiPayload: { response: "", rationale: "", stepCompleteConfidence: 0, contextGathered: [], stepRequest: job.arguments, stepOutcome },
     });
     if (!created.error && typeof created.data.seq === "number") {
       await this.publish(job.sessionId, { type: "message.created", seq: created.data.seq });

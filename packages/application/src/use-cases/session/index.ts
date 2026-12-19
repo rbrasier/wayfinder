@@ -18,6 +18,7 @@ export * from "./run-auto-node";
 export * from "./run-ai-task-node";
 export * from "./run-email-node";
 export * from "./apply-auto-node-result";
+export * from "./poll-a2a-tasks";
 export * from "./run-mcp-node";
 export * from "./override-branch";
 export * from "./rewind-to-fork";

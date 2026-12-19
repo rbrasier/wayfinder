@@ -244,6 +244,15 @@ describe("ExecuteQueuedMcpCalls", () => {
     expect(progress[0]).toMatchObject({ callId: "job-1", toolTitle: "Search tenders", serverLabel: "Tenders" });
   });
 
+  it("records the call's arguments and outcome on the outcome message, for the step's result card", async () => {
+    const harness = build({});
+
+    await (await harness.useCase.execute({ limit: 5 })).data?.completion;
+
+    const posted = (harness.messages.create as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(posted.aiPayload).toMatchObject({ stepRequest: { query: "roads" }, contextGathered: [], stepOutcome: "completed" });
+  });
+
   it("names a no-data source in the completion message", async () => {
     const harness = build({
       callTool: vi.fn().mockResolvedValue(

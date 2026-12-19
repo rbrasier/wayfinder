@@ -18,6 +18,7 @@ import {
 import { buildTurnRetrievalQueries, inlineExternalOptions, resolveChangeRequests } from "@wayfinder/application";
 import { turnResponseSchema, type DocumentData } from "@wayfinder/shared";
 import type { getContainer } from "@/lib/container";
+import { autoDispatchMessage } from "./auto-dispatch-message";
 import { OUTSTANDING_CONTEXT_KEY } from "./gate-holds";
 import type { ModelMessage } from "./model-messages";
 import {
@@ -343,30 +344,29 @@ export async function dispatchAutoNode(input: DispatchAutoNodeInput): Promise<vo
       userRole,
     });
 
-    // A synchronous completion (the mock executor) carries its result inline —
-    // apply it so the session advances without waiting for a callback.
-    if (!result.error && result.data.status === "completed") {
+    // A synchronous result (the mock executor) carries its data inline — apply it
+    // so the session advances without waiting for a callback; applying it also
+    // records the step's outcome in the chat.
+    if (!result.error && (result.data.status === "completed" || result.data.status === "failed")) {
       await container.useCases.applyAutoNodeResult.execute({
         sessionId: session.id,
         correlationId: result.data.correlationId,
         nodeId: node.id,
-        status: "completed",
+        status: result.data.status,
         data: result.data.data,
+        message: result.data.message,
       });
     }
 
-    const content = result.error
-      ? `This automated step (${node.name}) could not be started: ${result.error.message}`
-      : result.data.status === "completed"
-        ? `Completed automated step: ${node.name}.`
-        : `Running automated step: ${node.name}. This step completes on its own — no input is needed.`;
-
-    await container.repos.sessionMessages.create({
-      sessionId: session.id,
-      role: "system",
-      content,
-      stepNodeId: node.id,
-    });
+    const content = autoDispatchMessage(result, node.name);
+    if (content) {
+      await container.repos.sessionMessages.create({
+        sessionId: session.id,
+        role: "system",
+        content,
+        stepNodeId: node.id,
+      });
+    }
 
     if (result.error) {
       await container.services.errorLogger.log({

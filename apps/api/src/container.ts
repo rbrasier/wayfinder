@@ -352,6 +352,10 @@ export const buildContainer = (env: Env) => {
 
   // Queued MCP node calls (ADR-062 §3). The worker publishes on the same session
   // event bus the web app listens on, so every open window sees the progress.
+  // postgres.js connects lazily, so the bus costs nothing until an outcome is published.
+  const sessionEvents = createPostgresSessionEventBus(env.DATABASE_URL);
+  // The n8n callback records the step's outcome in the chat through this, as every
+  // other auto-step result path does.
   const applyAutoNodeResult = new ApplyAutoNodeResult(
     sessions,
     flowNodes,
@@ -359,6 +363,7 @@ export const buildContainer = (env: Env) => {
     sessionStepOutputs,
     notifyOnSessionComplete,
     notifyOnStepComplete,
+    { sessionMessages, sessionEvents },
   );
   const mcpServerSecrets = new DrizzleMcpServerSecretStore(db, settingsEncryption);
   const mcpCallWorkers = env.MCP_CALL_WORKER_ENABLED
@@ -372,7 +377,7 @@ export const buildContainer = (env: Env) => {
             applyResult: applyAutoNodeResult,
             flowNodes,
             sessionMessages,
-            sessionEvents: createPostgresSessionEventBus(env.DATABASE_URL),
+            sessionEvents,
           }),
           jobRepo,
           logger,

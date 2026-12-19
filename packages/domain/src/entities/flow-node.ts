@@ -98,7 +98,9 @@ export interface ConversationalNodeConfig {
   unresolvedDependencies?: FlowExportDependency[];
 }
 
-export type NodeExecutorKind = "n8n" | "mock";
+// `a2a` hands the step to an A2A agent (agentId is its Agent Card URL); the
+// task is polled until it finishes.
+export type NodeExecutorKind = "n8n" | "mock" | "a2a";
 
 export interface AutoNodeConfig {
   instruction: string;
@@ -116,6 +118,10 @@ export interface AutoNodeConfig {
   // Keys of author-added (custom) request fields. These are removable in the
   // editor; workflow-derived fields are not. Missing means no custom fields.
   customRequestFieldKeys?: string[];
+  // executor "a2a": the agent (its Agent Card URL), and how long the step may
+  // wait for the agent's task before it is cancelled and reported as failed.
+  agentId?: string | null;
+  deadlineSeconds?: number;
 }
 
 // A deterministic single-tool MCP call (ADR-032), mirroring AutoNodeConfig. The

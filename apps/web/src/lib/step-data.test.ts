@@ -63,6 +63,27 @@ describe("buildCompletedStepData", () => {
     expect(result.map((step) => step.nodeId)).toEqual(["a"]);
   });
 
+  it("counts an agent or MCP step complete once it recorded an output, dated by that output", () => {
+    const result = buildCompletedStepData({
+      currentNodeId: "c",
+      nodes: [
+        { id: "a", name: "Register", positionX: 0 },
+        { id: "b", name: "Supplier check", positionX: 100, type: "auto" },
+        { id: "c", name: "Registry lookup", positionX: 200, type: "mcp" },
+      ],
+      edges,
+      messages: [{ role: "assistant", stepNodeId: "a", confidence: 95, createdAt: at("2026-01-01T10:00:00Z") }],
+      outputs: [
+        { nodeId: "c", createdAt: at("2026-01-01T10:02:00Z"), fields: [] },
+        { nodeId: "b", createdAt: at("2026-01-01T10:01:00Z"), fields: [{ key: "reg_valid", label: "Registration valid", type: "yesno", value: "No" }] },
+      ],
+    });
+
+    expect(result.map((step) => step.nodeId)).toEqual(["a", "b"]);
+    expect(result[1]).toMatchObject({ completedAt: at("2026-01-01T10:01:00Z") });
+    expect(result[1]?.fields[0]?.value).toBe("No");
+  });
+
   it("falls back to 'Untitled step' for a blank step name", () => {
     const result = buildCompletedStepData({
       currentNodeId: null,

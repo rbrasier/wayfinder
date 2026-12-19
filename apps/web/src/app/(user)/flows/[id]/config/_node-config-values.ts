@@ -57,9 +57,11 @@ export const configValuesForNode = (
     allowedMcpToolRefs:
       (config.allowedMcpToolRefs as NodeConfigValues["allowedMcpToolRefs"] | undefined) ?? [],
     instruction: (config.instruction as string | null) ?? "",
-    executor: (config.executor as "n8n" | "mock" | undefined) ?? "n8n",
+    executor: (config.executor as "n8n" | "mock" | "a2a" | undefined) ?? "n8n",
     workflowId: (config.workflowId as string | null) ?? null,
     webhookUrl: (config.webhookUrl as string | null) ?? "",
+    agentId: (config.agentId as string | null | undefined) ?? null,
+    deadlineSeconds: typeof config.deadlineSeconds === "number" ? String(config.deadlineSeconds) : "",
     mcpServerId: (config.serverId as string | null) ?? "",
     mcpToolName: (config.toolName as string | null) ?? "",
     requestFields: readFields(config.requestFields),
@@ -71,4 +73,11 @@ export const configValuesForNode = (
       (config.notifyOnComplete as boolean | undefined) ?? node?.type === "scheduledNode",
     ...scheduledValuesFromConfig(config),
   };
+};
+
+// An agent step's own settings; other executors store none.
+export const agentConfigFromValues = (values: NodeConfigValues): Record<string, unknown> => {
+  if (values.executor !== "a2a") return {};
+  const deadlineSeconds = Number(values.deadlineSeconds);
+  return { agentId: values.agentId, deadlineSeconds: deadlineSeconds > 0 ? deadlineSeconds : undefined };
 };

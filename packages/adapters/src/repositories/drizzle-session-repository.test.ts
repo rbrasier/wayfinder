@@ -3,6 +3,8 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import {
   buildClaimTurnStatement,
   buildHeartbeatTurnStatement,
+  buildMarkA2aTaskPolledStatement,
+  pendingA2aTasksOrder,
   buildReleaseTurnStatement,
 } from "./drizzle-session-repository";
 
@@ -64,5 +66,31 @@ describe("buildReleaseTurnStatement", () => {
     expect(text).toContain("active_turn_id");
     expect(params).toContain("session-1");
     expect(params).toContain("turn-1");
+  });
+});
+
+describe("buildMarkA2aTaskPolledStatement", () => {
+  it("stamps only that entry's task, in SQL, without touching updated_at or the version", () => {
+    const { sql, params } = render(buildMarkA2aTaskPolledStatement("session-1", "corr-1", "2026-12-03T10:00:00.000Z"));
+    const text = sql.toLowerCase();
+
+    expect(text).toContain("jsonb_set");
+    expect(text).toContain("lastpolledat");
+    // An entry already cleared by a result must not be recreated by the mark.
+    expect(text).toContain("? 'a2atask'");
+    expect(text).not.toContain("updated_at");
+    expect(text).not.toContain("version");
+    expect(params).toEqual(expect.arrayContaining(["session-1", "corr-1", "2026-12-03T10:00:00.000Z"]));
+  });
+});
+
+describe("pendingA2aTasksOrder", () => {
+  it("puts the sessions whose tasks were asked about least recently, or never, first", () => {
+    const text = render(pendingA2aTasksOrder).sql.toLowerCase();
+
+    expect(text).toContain("jsonb_each");
+    expect(text).toContain("lastpolledat");
+    expect(text).toContain("min(");
+    expect(text).toContain("asc");
   });
 });

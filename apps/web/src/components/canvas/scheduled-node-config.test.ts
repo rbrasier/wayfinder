@@ -76,6 +76,8 @@ describe("scheduledConfigFromValues", () => {
     executor: "n8n",
     workflowId: null,
     webhookUrl: "",
+    agentId: null,
+    deadlineSeconds: "",
     requestFields: [],
     requestFieldValues: {},
     responseFields: [],

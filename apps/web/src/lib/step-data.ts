@@ -14,7 +14,12 @@ interface StepDataNode {
   id: string;
   name: string;
   positionX: number;
+  type?: string;
 }
+
+// Automated and MCP steps have no assistant turn to grade; recording an output is
+// what completes them, so that is their completion date.
+const completesByOutput = (type: string | undefined) => type === "auto" || type === "mcp";
 
 interface StepDataEdge {
   fromNodeId: string;
@@ -64,8 +69,17 @@ export const buildCompletedStepData = (input: BuildCompletedStepDataInput): Comp
   // listBySession returns newest-first, so the first row seen for a node is its
   // most recent output.
   const fieldsByNode = new Map<string, StepOutputField[]>();
+  const recordedAtByNode = new Map<string, Date>();
   for (const output of input.outputs) {
-    if (!fieldsByNode.has(output.nodeId)) fieldsByNode.set(output.nodeId, output.fields);
+    if (fieldsByNode.has(output.nodeId)) continue;
+    fieldsByNode.set(output.nodeId, output.fields);
+    recordedAtByNode.set(output.nodeId, output.createdAt);
+  }
+  for (const node of input.nodes) {
+    const recordedAt = recordedAtByNode.get(node.id);
+    if (completesByOutput(node.type) && recordedAt) {
+      bestByNode.set(node.id, { confidence: COMPLETE_CONFIDENCE_THRESHOLD, completedAt: recordedAt });
+    }
   }
 
   const orderedIds = orderStepIds(

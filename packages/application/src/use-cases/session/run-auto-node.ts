@@ -6,7 +6,6 @@ import {
   type Flow,
   type FlowNode,
   type ILanguageModel,
-  type INodeExecutor,
   type ISessionRepository,
   type ISessionStepOutputRepository,
   type NodeExecutionOutput,
@@ -16,6 +15,9 @@ import {
 } from "@wayfinder/domain";
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
+import { blankRequiredInputs } from "./required-inputs";
+import { updatePendingExecutions, withoutEntry } from "./pending-executions";
+import { autoNodeConfigProblem, autoNodeExecutorFor, type NodeExecutors } from "./auto-node-executor";
 
 export interface RunAutoNodeInput {
   session: Session;
@@ -41,12 +43,7 @@ export interface RunAutoNodeClock {
   now: () => Date;
 }
 
-// The node's `config.executor` selects which executor runs: `n8n` dispatches the
-// real (async) workflow, `mock` completes synchronously for testing.
-export interface NodeExecutors {
-  n8n: INodeExecutor;
-  mock: INodeExecutor;
-}
+export type { NodeExecutors } from "./auto-node-executor";
 
 const defaultClock: RunAutoNodeClock = {
   generateCorrelationId: () => globalThis.crypto.randomUUID(),
@@ -79,9 +76,8 @@ export class RunAutoNode {
   async execute(input: RunAutoNodeInput): Promise<Result<RunAutoNodeOutput>> {
     const config = input.node.config as unknown as AutoNodeConfig;
 
-    if (config.executor !== "mock" && !config.webhookUrl) {
-      return err(domainError("VALIDATION_FAILED", "Auto node has no n8n workflow configured."));
-    }
+    const configProblem = autoNodeConfigProblem(config, this.executors);
+    if (configProblem) return err(domainError("VALIDATION_FAILED", configProblem));
 
     const requestFields = config.requestFields ?? [];
     const priorOutputs = await this.sessionStepOutputs.listBySession(input.session.id);
@@ -100,18 +96,21 @@ export class RunAutoNode {
     });
     if (fieldsResult.error) return fieldsResult;
 
+    const missingFields = blankRequiredInputs(config, fieldsResult.data);
+    if (missingFields.length > 0) {
+      return err(domainError("VALIDATION_FAILED", `Required inputs are blank: ${missingFields.join(", ")}.`));
+    }
+
     const correlationId = this.clock.generateCorrelationId();
     const sentAt = this.clock.now().toISOString();
 
-    const recorded = await this.sessions.update(input.session.id, {
-      pendingExecutions: {
-        ...input.session.pendingExecutions,
-        [correlationId]: { nodeId: input.node.id, status: "pending", sentAt },
-      },
-    });
+    const recorded = await updatePendingExecutions(this.sessions, input.session.id, (pending) => ({
+      ...pending,
+      [correlationId]: { nodeId: input.node.id, status: "pending", sentAt, request: fieldsResult.data },
+    }));
     if (recorded.error) return recorded;
 
-    const executor = config.executor === "mock" ? this.executors.mock : this.executors.n8n;
+    const executor = autoNodeExecutorFor(config, this.executors);
     const executed = await executor.execute({
       nodeId: input.node.id,
       sessionId: input.session.id,
@@ -125,8 +124,29 @@ export class RunAutoNode {
       webhookUrl: config.webhookUrl,
       fields: fieldsResult.data,
       responseFields: config.responseFields ?? [],
+      agentId: config.agentId ?? undefined,
+      deadlineSeconds: config.deadlineSeconds,
     });
-    if (executed.error) return executed;
+    if (executed.error) {
+      // A refused dispatch will never be called back: leave no pending entry behind.
+      await updatePendingExecutions(this.sessions, input.session.id, withoutEntry(correlationId));
+      return executed;
+    }
+
+    // An A2A agent answered with a task: keep it on the pending entry so the
+    // poll can ask after it. An entry the poll cannot see would wait forever, so
+    // if the task cannot be stored the step fails now instead.
+    const a2aTask = executed.data.a2aTask;
+    if (a2aTask) {
+      const stored = await updatePendingExecutions(this.sessions, input.session.id, (pending) => {
+        const entry = pending[correlationId];
+        return entry ? { ...pending, [correlationId]: { ...entry, a2aTask } } : pending;
+      });
+      if (stored.error) {
+        await updatePendingExecutions(this.sessions, input.session.id, withoutEntry(correlationId));
+        return stored;
+      }
+    }
 
     return ok({
       correlationId,

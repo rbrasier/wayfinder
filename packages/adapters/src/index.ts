@@ -3,6 +3,7 @@ export * from "./repositories/index";
 export * from "./messaging/index";
 export * from "./ai/index";
 export * from "./agents/index";
+export * from "./a2a/index";
 export * from "./auth/index";
 export * from "./cache/index";
 export * from "./errors/index";

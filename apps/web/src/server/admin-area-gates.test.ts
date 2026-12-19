@@ -51,6 +51,7 @@ const EXPECTED_GATES: Readonly<Record<string, ExpectedGate>> = {
   "mcpServer.update": technical,
   "n8n.getWorkflowSchema": technical,
   "n8n.listWorkflows": technical,
+  "agents.list": technical,
   "schedule.listRecentRuns": technical,
   "settings.get": technical,
   "settings.set": technical,

@@ -67,7 +67,7 @@ import { usePriorStepViews } from "./_use-prior-step-views";
 import { useStepFeatureFlags } from "./_use-step-feature-flags";
 import { AUTOMATION_NODE_TYPES, AutomationStepEditor } from "./_automation-step-editor";
 import type { AutomationStepType } from "@/components/canvas/automation-step-modal";
-import { configValuesForNode } from "./_node-config-values";
+import { agentConfigFromValues, configValuesForNode } from "./_node-config-values";
 
 // What the template endpoints return on success. Shared by the direct upload and
 // the guided annotation modal so both apply the result identically.
@@ -371,6 +371,7 @@ function CanvasInner({ flowId }: { flowId: string }) {
           executor: values.executor,
           workflowId: values.workflowId,
           webhookUrl: values.webhookUrl,
+          ...agentConfigFromValues(values),
           requestFields: values.requestFields,
           requestFieldValues: values.requestFieldValues,
           responseFields: values.responseFields,

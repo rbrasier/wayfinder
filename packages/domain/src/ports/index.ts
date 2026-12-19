@@ -24,6 +24,7 @@ export * from "./health-checker";
 export * from "./connectivity-tester";
 export * from "./node-executor";
 export * from "./n8n-workflow-directory";
+export * from "./agent-directory";
 export * from "./flow-repository";
 export * from "./flow-version-repository";
 export * from "./flow-node-repository";

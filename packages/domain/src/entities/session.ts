@@ -30,6 +30,23 @@ export interface PendingExecution {
   nodeId: string;
   status: "pending";
   sentAt: string;
+  // The request field values sent, by key. Kept here because an asynchronous
+  // result arrives without them, and the step's result card shows both.
+  request?: Record<string, string>;
+  // executor "a2a": the agent's task, polled until it finishes or the deadline passes.
+  a2aTask?: A2aTaskHandle;
+}
+
+// Where an A2A task lives and how to ask about it.
+export interface A2aTaskHandle {
+  // The agent's JSON-RPC endpoint and the A2A version it speaks ("1.0" or "0.3").
+  endpoint: string;
+  protocolVersion: string;
+  taskId: string;
+  // ISO time after which the task is cancelled and the step fails.
+  deadlineAt: string;
+  // ISO time the poll last asked about the task; absent until it first does.
+  lastPolledAt?: string;
 }
 
 export type PendingExecutions = Record<string, PendingExecution>;

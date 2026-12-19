@@ -23,6 +23,7 @@ import { lookupSourceRouter } from "./routers/lookup-source";
 import { mcpServerRouter } from "./routers/mcp-server";
 import { messageRouter } from "./routers/message";
 import { n8nRouter } from "./routers/n8n";
+import { agentsRouter } from "./routers/agents";
 import { organisationRouter } from "./routers/organisation";
 import { peopleRouter } from "./routers/people";
 import { roleRouter } from "./routers/role";
@@ -56,6 +57,7 @@ export const appRouter = router({
   schedule: scheduleRouter,
   settings: settingsRouter,
   n8n: n8nRouter,
+  agents: agentsRouter,
   analytics: analyticsRouter,
   governance: governanceRouter,
   approval: approvalRouter,
