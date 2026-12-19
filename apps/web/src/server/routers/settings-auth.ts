@@ -117,7 +117,11 @@ export const authSettingsProcedures = {
         });
       }
 
-      if (!isAtLeastOneMethodEnabled(merged, envHasTrustedProxies)) {
+      const environment = {
+        pkiTrustedProxies: envHasTrustedProxies,
+        oidcSignIn: ctx.container.oidcSignIn.enabled,
+      };
+      if (!isAtLeastOneMethodEnabled(merged, environment)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message:
@@ -167,6 +171,8 @@ export const authSettingsProcedures = {
     return {
       emailPassword: config.emailPasswordEnabled,
       entra: config.entraEnabled && isEntraConfigured(config.entra),
+      oidc: ctx.container.oidcSignIn.enabled,
+      oidcLabel: ctx.container.oidcSignIn.displayName,
       pki: isPkiUsable(config, ctx.container.runtimeConfig.isPkiEnvConfigured()),
       passwordReset: isSelfServicePasswordResetAvailable(config, emailConfigured),
     };

@@ -1,10 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { core_accounts, core_sessions } from "../db/schema/core";
+import { OIDC_PROVIDER_ID } from "./oidc-provider";
 import type { SessionRevocationRegistry } from "./session-revocation";
 
 export const ENTRA_PROVIDER_ID = "microsoft";
 export const CREDENTIAL_PROVIDER_ID = "credential";
+
+// Every provider trusted to link by email. Each one makes the account SSO-only.
+const LINKING_PROVIDER_IDS: ReadonlySet<string> = new Set([ENTRA_PROVIDER_ID, OIDC_PROVIDER_ID]);
 
 export interface LinkedAccount {
   readonly userId: string;
@@ -13,7 +17,8 @@ export interface LinkedAccount {
 
 /**
  * Entra takes precedence over a password: once a Microsoft identity is attached
- * to an account, that account is Entra-only.
+ * to an account, that account is Entra-only. The OIDC provider, also trusted
+ * to link by email, gets the same treatment.
  *
  * This is also what makes `accountLinking.requireLocalEmailVerified: false`
  * safe. That gate exists so an attacker who pre-registers a password account at
@@ -39,7 +44,7 @@ export const applyEntraPrecedence = async (
   account: LinkedAccount,
   sessionRevocations?: SessionRevocationRegistry,
 ): Promise<void> => {
-  if (account.providerId !== ENTRA_PROVIDER_ID) return;
+  if (!LINKING_PROVIDER_IDS.has(account.providerId)) return;
 
   await database
     .delete(core_accounts)

@@ -129,3 +129,30 @@ to ADR-037, not this ADR.
   behind the `SsoProvider` abstraction — more surface to maintain.
 - No group→role mapping means role assignment stays a manual in-app step after
   JIT provisioning (acceptable this phase; noted as future work).
+
+## Amendment — v0.41.21: one OIDC provider from the environment
+
+The decision above is still proposed and unbuilt. v0.41.21 ships a narrower,
+interim slice of it: **one** OpenID Connect provider, configured in the
+environment only (`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`,
+`OIDC_SCOPES`, `OIDC_DISPLAY_NAME`), on Better Auth's `genericOAuth` plugin.
+
+It departs from §1–§3 on purpose:
+
+- **Environment, not `AuthConfig`.** Sign-in links accounts by email, so whoever
+  can repoint the issuer can sign in as anyone. Like `ENTRA_AUTHORITY`, that has
+  to take a deployment change rather than an admin setting. The lockout guard
+  (`isAtLeastOneMethodEnabled`) counts the configured provider, so an OIDC-only
+  deployment can still turn email/password off.
+- **No just-in-time accounts.** Sign-up is off; an admin creates the user, and the
+  first sign-in links to it.
+- **Not a trusted linking provider.** Unlike Entra, a generic provider may let its
+  users set any address, so a sign-in links only when the id token carries
+  `email_verified: true` and the configured issuer. Once linked, the account is
+  SSO-only, the same precedence Entra has.
+- **Sign-out** follows the provider's `end_session_endpoint` when discovery
+  names one.
+
+When §1–§4 are built, this provider becomes one entry in `ssoProviders`, and the
+environment variables either seed it or are retired with an upgrade note. The
+env-only rationale above has to be re-weighed then, not dropped silently.

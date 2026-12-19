@@ -29,6 +29,7 @@ import {
   statelessMock as mcpPublicDataStateless,
 } from "./mcp-tools/public-data-http.mjs";
 import { mock as entraOidc } from "./entra/oidc.mjs";
+import { mock as genericOidc } from "./oidc/provider.mjs";
 import { mock as graphApi } from "./graph/api.mjs";
 import { mock as hrDownload } from "./hr/download.mjs";
 import { mock as pkiProxy } from "./pki/proxy.mjs";
@@ -61,6 +62,7 @@ const MOCKS = [
   mcpPublicData,
   mcpPublicDataStateless,
   entraOidc,
+  genericOidc,
   graphApi,
   hrDownload,
   pkiProxy,
