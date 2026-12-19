@@ -180,6 +180,16 @@ describe("GenerateRunDocuments", () => {
     expect(summary).toContain("Based on the first 3 of 5 records.\n\nA concise narrative.");
   });
 
+  // The narrative is plain prose; model reasoning would spend the output budget
+  // and leave only a few lines of it.
+  it("asks for the narrative with reasoning off", async () => {
+    const deps = buildDeps({ generateSummary: true });
+
+    await deps.useCase.execute({ runId: "run-1", userId: "user-1", costCeilingUsd: 0 });
+
+    expect(deps.languageModel.generateText.mock.calls[0]![0]).toMatchObject({ reasoning: "off" });
+  });
+
   it("adds no partial-coverage note when every record fits under the cap", async () => {
     const deps = buildDeps({ generateSummary: true });
 
