@@ -10,13 +10,17 @@ import {
 } from "@wayfinder/shared";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/client";
+import { contextDocIndexLabel } from "./context-doc-index-label";
 
 const FILE_TYPE_LABELS: Record<string, string> = {
   "application/pdf": "PDF",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "DOCX",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "XLSX",
   "text/plain": "TXT",
   "text/markdown": "MD",
 };
+
+const ACCEPT_ATTRIBUTE = CONTEXT_DOCS_ALLOWED_MIME_TYPES.join(",");
 
 const MAX_FILE_SIZE_MB = CONTEXT_DOCS_MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
@@ -39,9 +43,14 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  const utils = trpc.useUtils();
+  const indexStatusQuery = trpc.flow.indexStatus.useQuery({ flowId });
+  const chunksByDocId = new Map(indexStatusQuery.data?.map((status) => [status.id, status.chunks]));
+
   const removeMutation = trpc.flow.contextDoc.remove.useMutation({
     onSuccess: (_, variables) => {
       onDocsChange(docs.filter((d) => d.id !== variables.docId));
+      void utils.flow.indexStatus.invalidate({ flowId });
     },
   });
 
@@ -55,7 +64,7 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
     }
 
     if (!CONTEXT_DOCS_ALLOWED_MIME_TYPES.includes(file.type as never)) {
-      setUploadError("Only PDF, DOCX, TXT, and Markdown files are supported.");
+      setUploadError("Only PDF, DOCX, XLSX, TXT and Markdown files are supported.");
       return;
     }
 
@@ -79,6 +88,7 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
 
       const doc = (await response.json()) as FlowContextDoc;
       onDocsChange([...docs, doc]);
+      void utils.flow.indexStatus.invalidate({ flowId });
     } catch {
       setUploadError("Upload failed. Please try again.");
     } finally {
@@ -95,6 +105,7 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
         <div className="flex flex-1 items-center gap-2 overflow-x-auto">
           {docs.map((doc) => {
             const extractedChars = doc.extractedText?.length ?? 0;
+            const indexLabel = contextDocIndexLabel(chunksByDocId.get(doc.id));
             return (
               <div
                 key={doc.id}
@@ -107,6 +118,14 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
                 <span className="text-xs text-gray-400">
                   {formatBytes(doc.sizeBytes)} · {formatChars(extractedChars)}
                 </span>
+                {indexLabel && (
+                  <span
+                    className={indexLabel.warning ? "text-xs font-medium text-amber-700" : "text-xs text-gray-400"}
+                    title={indexLabel.title}
+                  >
+                    {indexLabel.text}
+                  </span>
+                )}
                 <button
                   type="button"
                   className="text-gray-400 hover:text-red-500"
@@ -131,7 +150,7 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,.docx,.txt,.md"
+            accept={ACCEPT_ATTRIBUTE}
             className="hidden"
             onChange={handleFileChange}
           />

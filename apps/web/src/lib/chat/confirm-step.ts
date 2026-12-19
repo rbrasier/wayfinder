@@ -15,6 +15,7 @@ import {
   buildGatheredContext,
 } from "@/app/api/chat/[sessionId]/stream/turn-helpers";
 import { toBranchChoiceMessages } from "./branch-choice-messages";
+import { runInBackground } from "./run-in-background";
 
 type Container = ReturnType<typeof getContainer>;
 
@@ -37,7 +38,9 @@ async function recomputeBranchChoice(
 
   const branchNodes = buildBranchDescriptors(nodes, outgoingEdges);
 
-  const branchPromptResult = container.services.sessionAgent.buildBranchChoicePrompt({ branchNodes });
+  const branchPromptResult = container.services.sessionAgent.buildBranchChoicePrompt({
+    branchNodes,
+  });
   if (branchPromptResult.error) return null;
 
   const aiConfig = await container.runtimeConfig.getAiConfig();
@@ -121,22 +124,43 @@ export async function confirmStep(input: ConfirmStepInput): Promise<Result<Confi
 
   const aiConfig = await container.runtimeConfig.getAiConfig();
 
-  await applyAdvanceSideEffects({
-    container,
-    session: advanceResult.data.session,
-    flow,
-    nodes,
-    completedNode,
-    newNodeId,
-    fallbackMessages: messages,
-    gatheredContext: buildGatheredContext(messages),
-    organisationName,
-    userProfile,
-    userId: confirmedByUserId,
-    isAdmin,
-    modelName: aiConfig.models.branching,
-    globalInstructions,
-  });
+  // Generating the completed step's document can take minutes on a large
+  // template, and a proxy or CDN in front of the app often ends a
+  // request that is silent for 60 seconds, so Proceed answered with a 504 while
+  // the work carried on. The
+  // session has already advanced; the milestone message is marked pending and
+  // the client picks the document up from the session events when it lands.
+  runInBackground(
+    () =>
+      applyAdvanceSideEffects({
+        container,
+        session: advanceResult.data.session,
+        flow,
+        nodes,
+        completedNode,
+        newNodeId,
+        fallbackMessages: messages,
+        gatheredContext: buildGatheredContext(messages),
+        organisationName,
+        userProfile,
+        userId: confirmedByUserId,
+        isAdmin,
+        modelName: aiConfig.models.branching,
+        globalInstructions,
+      }),
+    (error) =>
+      container.services.errorLogger.log({
+        level: "error",
+        message: "Advance side effects failed after Proceed",
+        stack: error.stack ?? null,
+        page: "lib/chat/confirm-step",
+        metadata: {
+          sessionId: advanceResult.data.session.id,
+          completedNodeId: completedNode.id,
+          error: error.message,
+        },
+      }),
+  );
 
   return ok({ advanced, needsManualBranch, newNodeId });
 }
