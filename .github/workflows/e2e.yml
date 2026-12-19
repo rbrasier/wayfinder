@@ -382,12 +382,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
+      # No pnpm cache here: this job only runs npm install, so the pnpm store
+      # path never exists and setup-node's post step fails the job whenever
+      # there was no cache to restore.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 20
-          cache: pnpm
 
       # merge-reports only needs @playwright/test (the e2e package), not browsers.
       - name: Install Playwright (for merge-reports)
@@ -580,7 +580,9 @@ jobs:
       # the commit it ran against, and a last-updated timestamp — independent of
       # whether a Netlify report link is available.
       - name: Comment results on PR
-        if: always() && github.event_name == 'pull_request'
+        # A pull request from a fork gets a read-only token, so the comment
+        # would 403 and fail the job; the summary is still in the job log.
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |

@@ -20,6 +20,8 @@ const advisoryFloors = [
   { advisory: "GHSA-4m76-xfj5-7975", packageName: "hono", from: "0.0.0", fixed: "4.13.16" },
   { advisory: "GHSA-jpvv-r467-5p4w", packageName: "@hono/node-server", from: "2.0.0", fixed: "2.1.6" },
   { advisory: "GHSA-474x-hrwr-fgx4", packageName: "fast-xml-parser", from: "0.0.0", fixed: "5.12.0" },
+  { advisory: "GHSA-ghv9-86vm-4v8m", packageName: "cross-spawn", from: "7.0.0", fixed: "7.1.0" },
+  { advisory: "GHSA-cf2h-pxjq-68xw", packageName: "minimatch", from: "11.0.0", fixed: "11.0.7" },
 ];
 
 const vulnerableVersions = (resolved) =>
