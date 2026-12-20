@@ -319,9 +319,6 @@ export const app_session_messages = pgTable(
     step_node_id: uuid("step_node_id"),
     document: jsonb("document").$type<SessionDocument>(),
     document_status: text("document_status", { enum: ["pending", "complete", "failed"] }),
-    // When document_status was last written; a pending status older than the
-    // stale window reads as failed (see effectiveDocumentStatus).
-    document_status_changed_at: timestamp("document_status_changed_at", { withTimezone: true }),
     ai_payload: jsonb("ai_payload").$type<AiTurnPayload>(),
     // Monotonic per-session cursor for real-time replay (scaling wall #2). A
     // global bigserial is strictly increasing within any one session, so an SSE
