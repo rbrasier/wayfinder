@@ -483,7 +483,7 @@ export const sessionRouter = router({
       if (sessionResult.error) throw toTrpcError(sessionResult.error);
       if (!sessionResult.data) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
 
-      const { session, flow, nodes, edges, messages } = sessionResult.data;
+      const { session, nodes, edges, messages } = sessionResult.data;
       // Only the originator (or an admin) may confirm — this rejects read-only
       // shared participants, mirroring overrideBranch's authorisation.
       if (!canOversee(ctx) && session.userId !== ctx.userId) {
@@ -493,7 +493,6 @@ export const sessionRouter = router({
       const result = await confirmStep({
         container: ctx.container,
         session,
-        flow,
         nodes,
         edges,
         messages,

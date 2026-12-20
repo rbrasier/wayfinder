@@ -81,6 +81,7 @@ export * from "./mcp-server-repository";
 export * from "./mcp-server-secret-store";
 export * from "./mcp-tool-repository";
 export * from "./mcp-call-queue";
+export * from "./document-generation-job-queue";
 export * from "./extraction-run-repository";
 export * from "./extraction-draft-repository";
 export * from "./archive-extractor";

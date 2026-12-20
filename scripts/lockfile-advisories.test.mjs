@@ -25,6 +25,9 @@ const advisoryFloors = [
   { advisory: "GHSA-3924-r96c-gp9w", packageName: "minimatch", from: "11.0.6", fixed: "11.0.10" },
   { advisory: "GHSA-p4f5-76q4-ffq7", packageName: "vite", from: "4.0.0", fixed: "6.4.6" },
   { advisory: "GHSA-p4f5-76q4-ffq7", packageName: "vite", from: "8.3.0", fixed: "8.3.7" },
+  { advisory: "GHSA-rfgr-cjwv-66j6", packageName: "semver", from: "6.0.0", fixed: "6.3.2" },
+  { advisory: "GHSA-rfgr-cjwv-66j6", packageName: "semver", from: "7.0.0", fixed: "7.8.6" },
+  { advisory: "GHSA-6jpm-p5cq-9q44", packageName: "terser", from: "5.0.0", fixed: "5.51.3" },
 ];
 
 const vulnerableVersions = (resolved) =>
@@ -68,6 +71,14 @@ describe("lockfile advisory floors", () => {
     assert.deepEqual(vulnerableVersions({ vite: ["6.4.5", "6.4.6", "8.3.5", "8.4.4"] }), [
       "vite@6.4.5 (GHSA-p4f5-76q4-ffq7, fixed in 6.4.6)",
       "vite@8.3.5 (GHSA-p4f5-76q4-ffq7, fixed in 8.3.7)",
+    ]);
+  });
+
+  // GHSA-rfgr-cjwv-66j6 was patched on both the 6.x and 7.x lines.
+  it("flags each vulnerable semver line and passes the patched ones", () => {
+    assert.deepEqual(vulnerableVersions({ semver: ["6.3.1", "6.3.2", "7.8.5", "7.8.6"] }), [
+      "semver@6.3.1 (GHSA-rfgr-cjwv-66j6, fixed in 6.3.2)",
+      "semver@7.8.5 (GHSA-rfgr-cjwv-66j6, fixed in 7.8.6)",
     ]);
   });
 });

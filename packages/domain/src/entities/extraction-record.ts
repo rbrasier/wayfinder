@@ -158,13 +158,54 @@ const outranks = (
   return candidate.confidence > incumbent.confidence;
 };
 
+// A free-text field (Points to Clarify, a comparison) read from several files
+// has no single best answer: each file can raise something the others cannot
+// see, so keeping the most confident one drops the rest. Such fields are
+// combined instead: each file's answer is kept as its own paragraph, labelled
+// with the file it came from. The combined value is composed, not copied, so it
+// carries no single source reference, and its confidence is the lowest of the
+// parts. A human correction still wins outright.
+export interface MergeOptions {
+  combineKeys?: ReadonlySet<string>;
+  sourceLabel?: string;
+}
+
+const isBlank = (field: ExtractionFieldResult): boolean => field.value.trim().length === 0;
+
+const labelled = (field: ExtractionFieldResult, sourceLabel: string | undefined): ExtractionFieldResult =>
+  sourceLabel && !isBlank(field)
+    ? { ...field, value: `${sourceLabel}: ${field.value.trim()}`, rationale: `${sourceLabel}: ${field.rationale.trim()}` }
+    : field;
+
+const combine = (current: ExtractionFieldResult, incoming: ExtractionFieldResult): ExtractionFieldResult => {
+  if (fieldProvenance(current) === "human_corrected") return current;
+  if (fieldProvenance(incoming) === "human_corrected") return incoming;
+  if (isBlank(incoming)) return current;
+  if (isBlank(current)) return incoming;
+  if (current.value.includes(incoming.value.trim())) return current;
+  const { sourceRef: _sourceRef, derivation: _derivation, ...retained } = current;
+  return {
+    ...retained,
+    value: `${current.value.trim()}\n\n${incoming.value.trim()}`,
+    confidence: Math.min(current.confidence, incoming.confidence),
+    rationale: `${current.rationale.trim()}\n${incoming.rationale.trim()}`,
+    provenance: "processed",
+  };
+};
+
 export const mergeFieldResults = (
   existing: ExtractionFieldResult[],
   incoming: ExtractionFieldResult[],
+  options: MergeOptions = {},
 ): ExtractionFieldResult[] => {
   const merged = new Map(existing.map((field) => [field.key, field]));
   for (const field of incoming) {
     const current = merged.get(field.key);
+    if (options.combineKeys?.has(field.key)) {
+      const contribution = labelled(field, options.sourceLabel);
+      merged.set(field.key, current ? combine(current, contribution) : contribution);
+      continue;
+    }
     if (!current || outranks(field, current)) merged.set(field.key, field);
   }
   return [...merged.values()];

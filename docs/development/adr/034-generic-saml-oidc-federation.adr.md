@@ -129,3 +129,40 @@ to ADR-037, not this ADR.
   behind the `SsoProvider` abstraction — more surface to maintain.
 - No group→role mapping means role assignment stays a manual in-app step after
   JIT provisioning (acceptable this phase; noted as future work).
+
+## Amendment — v0.41.22: one OIDC provider, admin-configured
+
+The decision above is still proposed and unbuilt. v0.41.22 ships a narrower,
+interim slice of it: **one** OpenID Connect provider on Better Auth's
+`genericOAuth` plugin, configured by an admin on the Authentication card and
+stored in `AuthConfig` (`oidcEnabled`, `oidc.issuer`, `oidc.clientId`,
+`oidc.clientSecret`, `oidc.scopes`, `oidc.displayName`) beside Entra and PKI.
+
+It departs from §1–§3 on purpose:
+
+- **One provider, not a list.** `AuthConfig.oidc` holds a single provider; the
+  `ssoProviders` table of §1 is not built.
+- **The issuer is pinnable from the environment.** Sign-in links accounts by
+  verified email, so whoever picks the issuer decides whose email claims are
+  believed, and an admin who pointed it at a provider they run could sign in as
+  anyone. `OIDC_ALLOWED_ISSUERS` (optional) lists the issuers an admin may save;
+  a stored issuer outside it is refused on save and treated as off at sign-in.
+  Unset allows any https issuer (plain http on loopback only, for the mock). It
+  is the same split ADR-042 draws for PKI: the admin holds the switch and the
+  credentials, the deployment can hold the trust anchor. Every save of the
+  Authentication card is written to the audit log (`settings.auth.updated`,
+  secrets redacted), so a repointed issuer is always traceable.
+- **The lockout guard counts OIDC only when usable** — enabled, issuer, client
+  ID and secret set, and the issuer acceptable — so an OIDC-only deployment can
+  turn email/password off, but not onto a provider that cannot sign anyone in.
+- **No just-in-time accounts.** Sign-up is off; an admin creates the user, and the
+  first sign-in links to it.
+- **Not a trusted linking provider.** Unlike Entra, a generic provider may let its
+  users set any address, so a sign-in links only when the id token carries
+  `email_verified: true` and the configured issuer. Once linked, the account is
+  SSO-only, the same precedence Entra has.
+- **Sign-out** follows the provider's `end_session_endpoint` when discovery
+  names one.
+
+When §1–§4 are built, this provider becomes one entry in `ssoProviders`, carried
+across by the migration that introduces it.

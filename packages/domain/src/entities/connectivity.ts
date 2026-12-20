@@ -14,6 +14,7 @@ export type ConnectivityTarget =
   // One per sign-in method, never one aggregate: an operator needs to know
   // which method is broken, not that "authentication" is (ADR-042 §5).
   | "auth-entra"
+  | "auth-oidc"
   | "auth-pki"
   | "auth-email-password"
   // Document signing services (ADR-067 §6), probed against the signature config.
@@ -30,6 +31,7 @@ export const CONNECTIVITY_TARGETS: readonly ConnectivityTarget[] = [
   "embeddings",
   "entra",
   "auth-entra",
+  "auth-oidc",
   "auth-pki",
   "auth-email-password",
   "pdf-converter",

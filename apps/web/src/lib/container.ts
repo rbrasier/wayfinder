@@ -152,6 +152,7 @@ import {
   DrizzleGroupRepository,
   DrizzleOrganisationRepository,
   DrizzleSessionMessageRepository,
+  DrizzleDocumentGenerationJobQueue,
   DrizzleSessionParticipantRepository,
   DrizzleSessionUploadRepository,
   DrizzleSessionStepOutputRepository,
@@ -190,8 +191,7 @@ import {
   createDatabase,
   createNodeExecutors,
   createPostgresSessionEventBus,
-  seedAdmin,
-  seedRoles,
+  parseOidcAllowedIssuers,
   withOptionalLangfuse,
   withQuotaEnforcement,
   withUsageTracking,
@@ -210,6 +210,7 @@ import { buildPeopleDirectory } from "./container-people-directory";
 import { entraEnvCredentials, m365EnvCredentials } from "./container-app-registrations";
 import { buildSmtpEnvConfig } from "./container-smtp";
 import { createCachedPermissionResolver } from "./cached-permission-resolver";
+import { startBackgroundInitialisation } from "./container-startup";
 import {
   resolveAuthMethod,
   buildAuthRuntime,
@@ -233,6 +234,7 @@ const build = () => {
   const env = serverEnv();
   const db = createDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
   const logger = new PinoLogger(env.NODE_ENV !== "production");
+  const oidcAllowedIssuers = parseOidcAllowedIssuers(env.OIDC_ALLOWED_ISSUERS);
 
   const { permissionCache, sessionRevocations, resolveCachedSession, revokeSessionsForUser } =
     buildSessionAuth({
@@ -526,19 +528,16 @@ const build = () => {
     graphClient,
     embeddingsProvider: embeddings,
     entraAuthority: env.ENTRA_AUTHORITY,
+    oidcAllowedIssuers,
     credentialAccounts: createCredentialAccountProbe(db),
   });
-  objectStorage.initialise().catch((error: unknown) => {
-    logger.warn("MinIO initialisation failed — object storage unavailable until the server restarts", { error });
-  });
-
-  // Promote the seeded admin and seed the system roles once, post-migration.
-  // Idempotent; both safely no-op on re-run and never overwrite admin edits.
-  void (async () => {
-    await seedAdmin(users, env.ADMIN_SEED_EMAIL);
-    await seedRoles(roles, featureFlagRoles);
-  })().catch((error: unknown) => {
-    logger.warn("Role/admin seeding failed — will retry on next server start", { error });
+  startBackgroundInitialisation({
+    objectStorage,
+    users,
+    roles,
+    featureFlagRoles,
+    adminSeedEmail: env.ADMIN_SEED_EMAIL,
+    logger,
   });
 
   const authMethod: AuthMethod = resolveAuthMethod(env.AUTH_METHOD);
@@ -562,6 +561,8 @@ const build = () => {
     baseURL: env.BETTER_AUTH_URL,
     adminSeedEmail: env.ADMIN_SEED_EMAIL,
     entraAuthority: env.ENTRA_AUTHORITY,
+    oidcAllowedIssuers,
+    logger,
     sessionRevocations,
   });
 
@@ -634,6 +635,7 @@ const build = () => {
     env,
     db,
     getAuth,
+    oidcAllowedIssuers,
     pkiCertAdapter,
     logger,
     objectStorage,
@@ -645,7 +647,7 @@ const build = () => {
     revokeUserSessions: revokeSessionsForUser,
     resolveEffectivePermissions,
     services: { llm, agent, sessionAgent, errorLogger, auditLogger, documentExtractor, documentIndexer, emailSender, n8nWorkflowDirectory, quotaEnforcer, llmGovernor, sessionEvents, authRateLimiter, chatRateLimiter, valueSetProvider: lookupSources.valueSetProvider, builtInEngines: signing.builtInEngines, ...skillsAndMcp.services, ...automation.services },
-    repos: { users, conversations, errorLogs, featureFlags, featureFlagRoles, roles, userRoles, groups, organisations, usageRepo, budgets, jobRepo, flows, flowNodes, flowEdges, flowVersions, sessions, sessionParticipants, sessionMessages, sessionUploads, sessionStepOutputs, flowTestFixtures, schedules, scheduleRuns, systemSettings, contextDocContent, documentChunks, chunkCuration, answerFeedback, hybridRetriever, reindexSource, notificationLog, approvals, hrDatasets, auditQuery, legalHolds, extractionRuns: extraction.repository, extractionDrafts: extraction.draftRepository, lookupSources: lookupSources.repository, ...skillsAndMcp.repos, ...automation.repos },
+    repos: { users, conversations, errorLogs, featureFlags, featureFlagRoles, roles, userRoles, groups, organisations, usageRepo, budgets, jobRepo, flows, flowNodes, flowEdges, flowVersions, sessions, sessionParticipants, sessionMessages, sessionUploads, sessionStepOutputs, flowTestFixtures, schedules, scheduleRuns, systemSettings, contextDocContent, documentChunks, chunkCuration, answerFeedback, hybridRetriever, reindexSource, notificationLog, approvals, hrDatasets, auditQuery, legalHolds, extractionRuns: extraction.repository, extractionDrafts: extraction.draftRepository, lookupSources: lookupSources.repository, documentGenerationJobs: new DrizzleDocumentGenerationJobQueue(db), ...skillsAndMcp.repos, ...automation.repos },
     useCases: {
       ...documentUseCases,
       evaluateStepReadiness: new EvaluateStepReadiness(llm, documentGenerator, objectStorage),

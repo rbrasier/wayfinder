@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { CERT_SIGN_IN_ERROR_PARAM, certSignInErrorMessage } from "@/lib/cert-sign-in-errors";
+import { OIDC_ERROR_CALLBACK_URL, OIDC_SSO_PARAM, oidcSignInErrorMessage } from "@/lib/sso-sign-in-errors";
 import { trpc } from "@/trpc/client";
 import { ForgotPasswordModal } from "./forgot-password-modal";
 
@@ -21,6 +22,7 @@ export function LoginForm() {
   // A failed certificate sign-in redirects back here with a code rather than
   // dead-ending on a JSON body the person who clicked cannot act on.
   const certError = certSignInErrorMessage(searchParams.get(CERT_SIGN_IN_ERROR_PARAM));
+  const oidcError = oidcSignInErrorMessage(searchParams.get(OIDC_SSO_PARAM), searchParams.get("error"));
 
   // First-run: an install with no admin has nothing to sign in to yet, so route
   // the very first visitor to the bootstrap screen instead (ADR-041 §0).
@@ -34,6 +36,7 @@ export function LoginForm() {
   const methodsQuery = trpc.settings.enabledAuthMethods.useQuery();
   const emailPasswordEnabled = methodsQuery.data?.emailPassword ?? true;
   const entraEnabled = methodsQuery.data?.entra ?? false;
+  const oidcEnabled = methodsQuery.data?.oidc ?? false;
   // Defaults to off until the query resolves, so an install that does not offer
   // certificates never flashes a control the user cannot use.
   const pkiEnabled = methodsQuery.data?.pki ?? false;
@@ -58,6 +61,21 @@ export function LoginForm() {
     setError(null);
     try {
       await authClient.signIn.social({ provider: "microsoft", callbackURL: "/chats" });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      setSubmitting(false);
+    }
+  };
+
+  const onOidcSignIn = async (): Promise<void> => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await authClient.signIn.social({
+        provider: "oidc",
+        callbackURL: "/chats",
+        errorCallbackURL: OIDC_ERROR_CALLBACK_URL,
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
       setSubmitting(false);
@@ -126,6 +144,14 @@ export function LoginForm() {
               className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900"
             >
               {certError}
+            </p>
+          )}
+          {oidcError && (
+            <p
+              data-testid="login-oidc-error"
+              className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900"
+            >
+              {oidcError}
             </p>
           )}
           {emailPasswordEnabled && (
@@ -210,9 +236,33 @@ export function LoginForm() {
               </Button>
             </div>
           )}
-          {pkiEnabled && (
+          {oidcEnabled && (
             <div className="space-y-4">
               {(emailPasswordEnabled || entraEnabled) && (
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" />
+                  or
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+              )}
+              {!emailPasswordEnabled && !entraEnabled && error && (
+                <p className="text-sm text-destructive">{error}</p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={onOidcSignIn}
+                disabled={submitting}
+                data-testid="login-oidc"
+              >
+                Sign in with {methodsQuery.data?.oidcLabel ?? "SSO"}
+              </Button>
+            </div>
+          )}
+          {pkiEnabled && (
+            <div className="space-y-4">
+              {(emailPasswordEnabled || entraEnabled || oidcEnabled) && (
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="h-px flex-1 bg-border" />
                   or

@@ -31,17 +31,10 @@ function withEnv(overrides: Record<string, string | undefined>, fn: () => void) 
 
 describe("loadEnv", () => {
   it("parses required fields and applies defaults", () => {
-    withEnv({ ...REQUIRED, OTEL_EXPORTER_OTLP_ENDPOINT: undefined, LANGFUSE_HOST: undefined }, () => {
+    withEnv({ ...REQUIRED, LANGFUSE_HOST: undefined }, () => {
       const env = loadEnv();
       expect(env.DATABASE_URL).toBe(REQUIRED.DATABASE_URL);
       expect(["development", "test"]).toContain(env.NODE_ENV);
-    });
-  });
-
-  it("does not throw when OTEL_EXPORTER_OTLP_ENDPOINT is an empty string", () => {
-    withEnv({ ...REQUIRED, OTEL_EXPORTER_OTLP_ENDPOINT: "" }, () => {
-      expect(() => loadEnv()).not.toThrow();
-      expect(loadEnv().OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
     });
   });
 
@@ -52,15 +45,25 @@ describe("loadEnv", () => {
     });
   });
 
-  it("accepts a valid URL for OTEL_EXPORTER_OTLP_ENDPOINT", () => {
-    withEnv({ ...REQUIRED, OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318" }, () => {
-      expect(loadEnv().OTEL_EXPORTER_OTLP_ENDPOINT).toBe("http://localhost:4318");
+  it("accepts a valid URL for LANGFUSE_HOST", () => {
+    withEnv({ ...REQUIRED, LANGFUSE_HOST: "http://localhost:3030" }, () => {
+      expect(loadEnv().LANGFUSE_HOST).toBe("http://localhost:3030");
     });
   });
 
-  it("throws when OTEL_EXPORTER_OTLP_ENDPOINT is a non-URL string", () => {
-    withEnv({ ...REQUIRED, OTEL_EXPORTER_OTLP_ENDPOINT: "not-a-url" }, () => {
+  it("throws when LANGFUSE_HOST is a non-URL string", () => {
+    withEnv({ ...REQUIRED, LANGFUSE_HOST: "not-a-url" }, () => {
       expect(() => loadEnv()).toThrow();
+    });
+  });
+
+  // Tracing reads the standard OTEL_* variables itself (startTelemetry), so the
+  // api neither parses nor rejects them.
+  it("leaves the OTEL_* variables to the OpenTelemetry SDK", () => {
+    withEnv({ ...REQUIRED, OTEL_EXPORTER_OTLP_ENDPOINT: "not-a-url", OTEL_SERVICE_NAME: "custom" }, () => {
+      const env = loadEnv() as Record<string, unknown>;
+      expect(env.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+      expect(env.OTEL_SERVICE_NAME).toBeUndefined();
     });
   });
 
