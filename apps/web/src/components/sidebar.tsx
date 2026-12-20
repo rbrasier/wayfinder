@@ -47,6 +47,7 @@ import {
 } from "@/components/sidebar-model";
 import { UsageMeter, UsageRing } from "@/components/usage-meter";
 import { authClient } from "@/lib/auth-client";
+import { signOutDestination } from "@/lib/sign-out-destination";
 import { ViewAsUserDialog } from "@/components/impersonation/view-as-user-dialog";
 import type { PermissionKey } from "@wayfinder/domain";
 import { canOpenAdminArea, canOpenAdminPath, firstAdminHref, type AdminViewer } from "@/lib/admin-areas";
@@ -395,8 +396,10 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   });
 
   const handleSignOut = async (): Promise<void> => {
-    await authClient.signOut();
-    window.location.href = "/login";
+    // disableRedirect: the destination is decided here, so the client's own
+    // redirect and this navigation never race each other.
+    const { data } = await authClient.signOut({ disableRedirect: true });
+    window.location.href = signOutDestination(data);
   };
 
   // The ⌘K hint beside New chat is bound to a real handler; a decorative

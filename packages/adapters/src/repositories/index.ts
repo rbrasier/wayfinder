@@ -45,6 +45,7 @@ export * from "./drizzle-mcp-server-repository";
 export * from "./drizzle-mcp-server-secret-store";
 export * from "./drizzle-mcp-tool-repository";
 export * from "./drizzle-mcp-call-queue";
+export * from "./drizzle-document-generation-job-queue";
 export * from "./drizzle-budget-repository";
 export * from "./drizzle-extraction-run-repository";
 export * from "./drizzle-extraction-draft-repository";

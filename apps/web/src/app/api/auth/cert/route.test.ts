@@ -8,6 +8,8 @@ const { authenticate, container, setPkiState } = vi.hoisted(() => {
     entra: { tenantId: "", clientId: "", clientSecret: "" },
     pkiEnabled: true,
     pki: { sessionTtlHours: 8 },
+    oidcEnabled: false,
+    oidc: { issuer: "", clientId: "", clientSecret: "", scopes: "", displayName: "SSO" },
     sessionPolicy: {
       idleTimeoutMinutes: 0,
       absoluteTimeoutMinutes: 0,

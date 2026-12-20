@@ -465,6 +465,30 @@ export const flowRouter = router({
   // no gain (PRD §7). They live at /api/flows/[id]/export and /api/flows/import,
   // where the size cap is applied before the reader sees anything.
 
+  // Whether each knowledge document of the flow was indexed: its chunk count, 0
+  // when indexing failed or has not run (retrieval then never finds it).
+  indexStatus: authenticatedProcedure
+    .input(flowIdInput)
+    .query(async ({ ctx, input }) => {
+      if (!await canEditFlow(ctx.container, input.flowId, ctx.userId, canOversee(ctx))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to edit this flow." });
+      }
+      const [flowResult, countsResult] = await Promise.all([
+        ctx.container.repos.flows.findById(input.flowId),
+        ctx.container.repos.documentChunks.countActiveChunksByFlow(input.flowId),
+      ]);
+      if (flowResult.error) throw toTrpcError(flowResult.error);
+      if (!flowResult.data) throw new TRPCError({ code: "NOT_FOUND", message: "Flow not found." });
+      if (countsResult.error) throw toTrpcError(countsResult.error);
+      const chunksByPath = new Map(countsResult.data.map((row) => [row.storagePath, row.chunks]));
+      return flowResult.data.contextDocs.map((doc) => ({
+        id: doc.id,
+        filename: doc.filename,
+        extractionStatus: doc.extractionStatus,
+        chunks: chunksByPath.get(doc.storagePath) ?? 0,
+      }));
+    }),
+
   contextDoc: router({
     remove: authenticatedProcedure
       .input(z.object({ flowId: z.string().guid(), docId: z.string() }))

@@ -28,7 +28,7 @@ test.describe('Auth: Username / Password login', () => {
 
     await expect(page.locator('#email')).toBeVisible();
     await expect(page.locator('#password')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^sign in/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible();
 
     await context.close();
   });

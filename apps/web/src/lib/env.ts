@@ -88,6 +88,9 @@ const serverEnvSchema = z.object({
   // Shared secret the API scheduler heartbeat presents to the internal tick
   // endpoint. The endpoint refuses to fire unless this is set and matches.
   SCHEDULER_TICK_SECRET: z.string().optional(),
+  // Set by the Lambda runtime itself. Lambda freezes the process once a response
+  // is sent, so work queued by a request is left for the scheduler tick there.
+  AWS_LAMBDA_FUNCTION_NAME: z.string().optional(),
   // How many due schedules one tick claims and fires. Raise it (with more API
   // workers) to drain a backlog faster; the claim is FOR UPDATE SKIP LOCKED so
   // concurrent ticks never double-fire (ADR-019, scaling wall #8).
@@ -166,6 +169,11 @@ const serverEnvSchema = z.object({
   // sign-in flow must not be repointable at an arbitrary host from the UI.
   // Used by the local mock Entra server (restart.sh --with-mocks).
   ENTRA_AUTHORITY: z.string().url().optional(),
+  // OpenID Connect sign-in is configured by an admin in settings. This pins
+  // which issuers they may choose (comma or whitespace separated): sign-in links
+  // accounts by verified email, so whoever picks the issuer decides whose email
+  // claims are believed. Unset allows any https issuer.
+  OIDC_ALLOWED_ISSUERS: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

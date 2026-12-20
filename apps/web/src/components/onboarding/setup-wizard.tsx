@@ -130,6 +130,7 @@ export function SetupWizard({ forceOpen = false, onClose }: Props) {
     [
       ["emailPassword", "auth-email-password"],
       ["entra", "auth-entra"],
+      ["oidc", "auth-oidc"],
       ["pki", "auth-pki"],
     ] as const
   )

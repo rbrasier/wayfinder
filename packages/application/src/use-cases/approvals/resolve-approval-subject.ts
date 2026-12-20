@@ -177,6 +177,7 @@ export class ResolveApprovalSubject {
         "Information gathered in this session so far:",
         gathered || "(nothing has been captured yet)",
       ].join("\n\n"),
+      reasoning: "off",
     });
     if (result.error) return fallback;
 

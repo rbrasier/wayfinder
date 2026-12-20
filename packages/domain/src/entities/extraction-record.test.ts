@@ -184,6 +184,50 @@ describe("mergeFieldResults", () => {
     expect(mergeFieldResults([corrected], [model])[0]).toEqual(corrected);
   });
 
+  it("combines a combined key's answers from several files, each under its file", () => {
+    const combineKeys = new Set(["clarify"]);
+    const first = mergeFieldResults(
+      [],
+      [fieldResult({ key: "clarify", value: "Uses a subcontractor.", confidence: 0.9 })],
+      { combineKeys, sourceLabel: "Details" },
+    );
+    const both = mergeFieldResults(
+      first,
+      [fieldResult({ key: "clarify", value: "Travel excluded.", confidence: 0.6, provenance: "verbatim" })],
+      { combineKeys, sourceLabel: "Response" },
+    );
+
+    expect(both[0]).toMatchObject({
+      value: "Details: Uses a subcontractor.\n\nResponse: Travel excluded.",
+      confidence: 0.6,
+      provenance: "processed",
+    });
+    expect(both[0]?.sourceRef).toBeUndefined();
+  });
+
+  it("does not repeat a combined answer merged twice, or add a blank one", () => {
+    const combineKeys = new Set(["clarify"]);
+    const answer = [fieldResult({ key: "clarify", value: "Travel excluded.", confidence: 0.6 })];
+    const once = mergeFieldResults([], answer, { combineKeys, sourceLabel: "Response" });
+    const twice = mergeFieldResults(once, answer, { combineKeys, sourceLabel: "Response" });
+    const blank = mergeFieldResults(twice, [fieldResult({ key: "clarify", value: "", confidence: 0 })], {
+      combineKeys,
+      sourceLabel: "Details",
+    });
+
+    expect(blank[0]?.value).toBe("Response: Travel excluded.");
+  });
+
+  it("keeps a human correction to a combined key", () => {
+    const corrected = fieldResult({ key: "clarify", value: "Checked.", confidence: 1, provenance: "human_corrected" });
+    const merged = mergeFieldResults([corrected], [fieldResult({ key: "clarify", value: "New point." })], {
+      combineKeys: new Set(["clarify"]),
+      sourceLabel: "Response",
+    });
+
+    expect(merged[0]).toEqual(corrected);
+  });
+
   it("lets a human correction replace a model value it arrives after", () => {
     const model = fieldResult({ key: "price", value: "£10", confidence: 1 });
     const corrected = fieldResult({

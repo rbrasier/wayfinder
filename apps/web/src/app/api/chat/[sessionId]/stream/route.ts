@@ -8,6 +8,8 @@ import {
 } from "@wayfinder/domain";
 import { buildTurnRetrievalQueries, inlineExternalOptions } from "@wayfinder/application";
 import { streamTurnRequestSchema } from "@wayfinder/shared";
+import { withKeepAlive } from "./keep-alive";
+import { turnRefusalForNode } from "./turn-guards";
 import type { ResolvedSession } from "@wayfinder/adapters";
 import { getContainer } from "@/lib/container";
 import { withPrincipal } from "@/lib/with-principal";
@@ -112,6 +114,8 @@ async function handlePOST(
 
   const currentNode = nodes.find((n) => n.id === session.currentNodeId);
   if (!currentNode) return new Response("Current node not found", { status: 500 });
+  const refusal = turnRefusalForNode(currentNode);
+  if (refusal) return refusal;
 
   // Server-side turn lease (scaling wall #3): claim the single active turn before
   // any write. A second concurrent send finds the lease held and gets 409 with
@@ -339,7 +343,7 @@ async function handlePOST(
       return "An error occurred during the AI response. Please try again.";
     },
   });
-  return createUIMessageStreamResponse({ stream });
+  return withKeepAlive(createUIMessageStreamResponse({ stream }));
 }
 
 // Resolution and the audit actor scope are one operation, so a route cannot

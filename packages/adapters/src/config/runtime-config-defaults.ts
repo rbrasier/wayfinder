@@ -36,6 +36,7 @@ import {
   type AiConfig,
   type AiPurpose,
   type AuthConfig,
+  type OidcSettings,
   type BedrockCredentials,
   type DirectoryConfig,
   type DirectoryCredentialSource,
@@ -437,6 +438,10 @@ export const buildEnvAuthConfig = (env: EnvDefaults): AuthConfig => {
     // nothing once the row exists (ADR-042 §3).
     pkiEnabled: env.pki?.authMethodNamesPki ?? defaults.pkiEnabled,
     pki: { sessionTtlHours: env.pki?.sessionTtlHours ?? defaults.pki.sessionTtlHours },
+    // No env seed: OIDC never shipped env-configured, so it starts off until an
+    // admin sets it up.
+    oidcEnabled: defaults.oidcEnabled,
+    oidc: defaults.oidc,
     // No env seed: session policy is admin-configured state from the start, so
     // an unconfigured install enforces nothing (ADR-035 §4).
     sessionPolicy: defaults.sessionPolicy,
@@ -529,11 +534,24 @@ export const parseAuthConfig = (raw: string, fallback: AuthConfig): AuthConfig =
       // fall back rather than reading as undefined.
       pkiEnabled: typeof parsed.pkiEnabled === "boolean" ? parsed.pkiEnabled : fallback.pkiEnabled,
       pki: { sessionTtlHours: parsePkiSessionTtlHours(parsed.pki, fallback.pki.sessionTtlHours) },
+      oidcEnabled: typeof parsed.oidcEnabled === "boolean" ? parsed.oidcEnabled : fallback.oidcEnabled,
+      oidc: parseOidcSettings(parsed.oidc, fallback.oidc),
       sessionPolicy: parseSessionPolicy(parsed.sessionPolicy, fallback.sessionPolicy),
     };
   } catch {
     return fallback;
   }
+};
+
+const parseOidcSettings = (raw: unknown, fallback: OidcSettings): OidcSettings => {
+  if (!isObject(raw)) return fallback;
+  return {
+    issuer: stringOr(raw.issuer, fallback.issuer),
+    clientId: stringOr(raw.clientId, fallback.clientId),
+    clientSecret: stringOr(raw.clientSecret, fallback.clientSecret),
+    scopes: stringOr(raw.scopes, fallback.scopes),
+    displayName: stringOr(raw.displayName, fallback.displayName),
+  };
 };
 
 // A count that is not a whole non-negative number means enforcement of unknown
