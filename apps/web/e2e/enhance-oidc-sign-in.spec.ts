@@ -21,6 +21,10 @@
  *      /login.
  *   3. An address the provider has not verified does not link: the login page
  *      says why, and the account keeps its password.
+ *   4. The card's OpenID Connect Test passes against a second provider (the
+ *      Keycloak-shaped mock) and names a wrong client secret as rejected. The
+ *      Test is a live call from the server, so it belongs with the sign-in
+ *      flow it predicts rather than below the browser.
  */
 
 import type { Browser, Page } from '@playwright/test';
@@ -28,7 +32,27 @@ import { test, expect } from './helpers/base';
 import { openAccountMenu } from './helpers/account-menu';
 import { openSettingsSection } from './helpers/settings';
 
-const MOCK_ISSUER = `http://localhost:${process.env.MOCKS_PORT ?? '4001'}/oidc`;
+const MOCKS_ORIGIN = `http://localhost:${process.env.MOCKS_PORT ?? '4001'}`;
+
+interface OidcSettingsInput {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+}
+
+// The generic mock (any address, "not verified" option) carries the sign-in tests.
+const GENERIC_MOCK: OidcSettingsInput = {
+  issuer: `${MOCKS_ORIGIN}/oidc`,
+  clientId: 'mock-client',
+  clientSecret: 'mock-secret',
+};
+
+// The Keycloak-shaped mock really checks its client secret (mocks/keycloak/realm.mjs).
+const KEYCLOAK_MOCK: OidcSettingsInput = {
+  issuer: `${MOCKS_ORIGIN}/keycloak/realms/wayfinder`,
+  clientId: 'wayfinder',
+  clientSecret: 'mock-keycloak-secret',
+};
 
 const PASSWORD = 'OidcTest!2345';
 
@@ -73,7 +97,10 @@ const signInWithPassword = async (browser: Browser, email: string): Promise<Page
 
 // Idempotent: ticks the method only when it is off, and re-enters the same
 // values, so every test can call it whatever order the workers run in.
-const enableOidcFromAdminSettings = async (page: Page): Promise<void> => {
+const enableOidcFromAdminSettings = async (
+  page: Page,
+  settings: OidcSettingsInput = GENERIC_MOCK,
+): Promise<void> => {
   await page.goto('/admin/settings');
   await openSettingsSection(page, 'General');
   await expect(page.getByTestId('auth-summary-oidc')).toBeVisible({ timeout: 15000 });
@@ -84,9 +111,9 @@ const enableOidcFromAdminSettings = async (page: Page): Promise<void> => {
   await checkbox.check();
   await expect(page.getByTestId('auth-oidc-fields')).toBeVisible();
   await expect(page.locator('#auth-oidc-redirect')).toHaveValue(/\/api\/auth\/callback\/oidc$/);
-  await page.locator('#auth-oidc-issuer').fill(MOCK_ISSUER);
-  await page.locator('#auth-oidc-client').fill('mock-client');
-  await page.locator('#auth-oidc-secret').fill('mock-secret');
+  await page.locator('#auth-oidc-issuer').fill(settings.issuer);
+  await page.locator('#auth-oidc-client').fill(settings.clientId);
+  await page.locator('#auth-oidc-secret').fill(settings.clientSecret);
   await page.locator('#auth-oidc-label').fill('SSO');
   await page.getByRole('button', { name: /^save$/i }).click();
 
@@ -165,6 +192,29 @@ test.describe('Enhance: OIDC sign-in', () => {
       await expect(passwordPage).not.toHaveURL(/\/login/, { timeout: 15000 });
     } finally {
       await passwordPage.context().close();
+    }
+  });
+
+  test('the OpenID Connect Test passes against the Keycloak mock and names a wrong secret', async ({ page }) => {
+    const runOidcTest = async () => {
+      await page.getByTestId('test-connectivity-auth-oidc').click();
+      const badge = page.getByTestId('connectivity-badge-auth-oidc');
+      await expect(badge).not.toHaveAttribute('data-status', 'testing', { timeout: 20000 });
+      return badge;
+    };
+
+    try {
+      await enableOidcFromAdminSettings(page, KEYCLOAK_MOCK);
+      await expect(await runOidcTest()).toHaveAttribute('data-status', 'ok');
+      await page.screenshot({ path: 'screenshots/oidc-test-connection-ok.png', fullPage: true });
+
+      await enableOidcFromAdminSettings(page, { ...KEYCLOAK_MOCK, clientSecret: 'wrong-secret' });
+      const badge = await runOidcTest();
+      await expect(badge).toHaveAttribute('data-status', 'failed');
+      await expect(badge).toContainText(/rejected the client ID or secret/i);
+    } finally {
+      // Back to the provider the rest of the run signs in through.
+      await enableOidcFromAdminSettings(page, GENERIC_MOCK);
     }
   });
 });

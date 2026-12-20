@@ -15,52 +15,25 @@
 // Point the app at it from the Authentication dialog: issuer
 // http://localhost:4001/oidc and any client id and secret. Never wire this to anything real.
 
-import { createHash, createSign, generateKeyPairSync, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  challengeFor,
+  createSigningKey,
+  escapeHtml,
+  isHttpUrl,
+  readBody,
+  redirectAfterLogout,
+  sendJson,
+} from "./shared.mjs";
 
 const BASE_PATH = "/oidc";
-const KEY_ID = `mock-oidc-${randomUUID()}`;
-const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const { signIdToken, jwks } = createSigningKey("mock-oidc");
 
 // Cleared on restart — a dev-only store keyed by the authorization code.
 const pendingCodes = new Map();
 
-const base64url = (input) => Buffer.from(input).toString("base64url");
-
-const signIdToken = (claims) => {
-  const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: KEY_ID }));
-  const payload = base64url(JSON.stringify(claims));
-  const signer = createSign("RSA-SHA256");
-  signer.update(`${header}.${payload}`);
-  return `${header}.${payload}.${signer.sign(privateKey).toString("base64url")}`;
-};
-
 // A provider's subject is opaque and stable; derive it so it survives a restart.
 const subjectFor = (email) => createHash("sha256").update(`oidc|${email}`).digest("hex").slice(0, 32);
-
-const escapeHtml = (value) =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-const readBody = (req) =>
-  new Promise((resolve, reject) => {
-    const chunks = [];
-    req.on("data", (chunk) => chunks.push(chunk));
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
-  });
-
-const sendJson = (res, status, body) => {
-  res.writeHead(status, { "Content-Type": "application/json" });
-  res.end(JSON.stringify(body));
-};
-
-const isHttpUrl = (value) => {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
-};
 
 // The request parameters the form carries through to the code.
 const CARRIED_PARAMETERS = ["redirect_uri", "state", "nonce", "client_id", "code_challenge", "code_challenge_method"];
@@ -135,8 +108,6 @@ const handleAuthorizePost = async (req, res) => {
   res.end();
 };
 
-const challengeFor = (verifier) => createHash("sha256").update(verifier).digest("base64url");
-
 const handleToken = async (req, res, issuer) => {
   const form = new URLSearchParams(await readBody(req));
   const code = form.get("code");
@@ -180,20 +151,6 @@ const handleToken = async (req, res, issuer) => {
   });
 };
 
-const handleLogout = (res, url) => {
-  const returnTo = url.searchParams.get("post_logout_redirect_uri");
-  if (!returnTo || !isHttpUrl(returnTo)) {
-    res.writeHead(200, { "Content-Type": "text/plain" });
-    res.end("signed out of the mock OIDC provider");
-    return;
-  }
-  const location = new URL(returnTo);
-  const state = url.searchParams.get("state");
-  if (state) location.searchParams.set("state", state);
-  res.writeHead(302, { Location: location.toString() });
-  res.end();
-};
-
 const discoveryDocument = (issuer) => ({
   issuer,
   authorization_endpoint: `${issuer}/authorize`,
@@ -219,7 +176,7 @@ async function handle(req, res) {
     return;
   }
   if (endpoint === "/jwks" && req.method === "GET") {
-    sendJson(res, 200, { keys: [{ ...publicKey.export({ format: "jwk" }), kid: KEY_ID, alg: "RS256", use: "sig" }] });
+    sendJson(res, 200, jwks());
     return;
   }
   if (endpoint === "/authorize" && req.method === "GET") {
@@ -235,7 +192,7 @@ async function handle(req, res) {
     return;
   }
   if (endpoint === "/logout" && req.method === "GET") {
-    handleLogout(res, url);
+    redirectAfterLogout(res, url, "signed out of the mock OIDC provider");
     return;
   }
 

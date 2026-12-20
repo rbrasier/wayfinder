@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SIGNATURE_CONFIG,
+  createDefaultAuthConfig,
   ok,
   type AiConfig,
   type AuthConfig,
@@ -111,6 +112,7 @@ describe("CompositeConnectivityTester", () => {
       "embeddings",
       "entra",
       "auth-entra",
+      "auth-oidc",
       "auth-pki",
       "auth-email-password",
       "pdf-converter",
@@ -118,6 +120,35 @@ describe("CompositeConnectivityTester", () => {
       "timestamp-authority",
       "signing-provider",
     ]);
+  });
+
+  // The probe must refuse exactly the issuers sign-in would.
+  it("passes OIDC_ALLOWED_ISSUERS to the OIDC sign-in probe", async () => {
+    const fetchFn = vi.fn();
+    const deps = buildDeps({ fetchFn, oidcAllowedIssuers: ["https://allowed.example.com"] });
+    const tester = new CompositeConnectivityTester({
+      ...deps,
+      runtimeConfig: {
+        ...deps.runtimeConfig,
+        getAuthConfig: async (): Promise<AuthConfig> => ({
+          ...createDefaultAuthConfig(),
+          oidcEnabled: true,
+          oidc: {
+            issuer: "https://login.example.com",
+            clientId: "client",
+            clientSecret: "secret",
+            scopes: "",
+            displayName: "SSO",
+          },
+        }),
+      },
+    });
+
+    const result = await tester.test("auth-oidc");
+
+    expect(result.data).toMatchObject({ target: "auth-oidc", ok: false });
+    expect(result.data?.message).toMatch(/allowed issuers/);
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it("probes a signing target against the saved signature config", async () => {

@@ -31,6 +31,7 @@ import {
   type GraphProbe,
   type StorageClientFactory,
 } from "./connectivity-probes";
+import { probeAuthOidc } from "./oidc-connectivity-probe";
 import { isEmbeddingsProvider } from "@wayfinder/shared";
 import { embeddingsCredentialsFor } from "../ai/embeddings-adapter";
 
@@ -56,6 +57,8 @@ export interface ConnectivityTesterDeps {
   credentialAccounts: CredentialAccountProbe;
   // Sign-in authority override, matching the one the Entra provider uses.
   entraAuthority?: string;
+  // OIDC_ALLOWED_ISSUERS, so the probe refuses the issuers sign-in would.
+  oidcAllowedIssuers?: readonly string[] | null;
   fetchFn?: typeof fetch;
   storageClientFactory?: StorageClientFactory;
   timeoutMs?: number;
@@ -133,6 +136,12 @@ export class CompositeConnectivityTester implements IConnectivityTester {
           fetchFn: deps.fetchFn,
           timeoutMs,
           authority: deps.entraAuthority,
+        });
+      case "auth-oidc":
+        return probeAuthOidc(await deps.runtimeConfig.getAuthConfig(), {
+          fetchFn: deps.fetchFn,
+          timeoutMs,
+          allowedIssuers: deps.oidcAllowedIssuers,
         });
       case "auth-pki":
         return probeAuthPki(

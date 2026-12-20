@@ -700,6 +700,7 @@ export const settingsRouter = router({
         enabledMethods: {
           emailPassword: auth.emailPasswordEnabled,
           entra: auth.entraEnabled,
+          oidc: auth.oidcEnabled,
           pki: auth.pkiEnabled,
         },
       },

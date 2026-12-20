@@ -102,6 +102,52 @@ that want to pin which issuers the dialog accepts.
 - E2E: `enhance-oidc-sign-in.spec.ts` (group 1) now switches OIDC on through
   the Authentication dialog before each test.
 
+## Enhancement — Test connection and a Keycloak-style mock
+
+Approved change summary (maintainer request on #437):
+
+Adds an OpenID Connect **Test connection** to the Authentication card and the
+setup wizard, like Entra's, and a **Keycloak-shaped mock** on the shared mocks
+server built on the Entra mock's pattern.
+
+- **Probe (`auth-oidc`)**: skipped when off or incomplete; fails without a
+  request when the issuer is not https or not in `OIDC_ALLOWED_ISSUERS`. Fetches
+  `<issuer>/.well-known/openid-configuration` and fails if its `issuer` differs
+  from the configured one, or it has no token endpoint or keys URL; fetches the
+  JWKS and fails with no keys. Then redeems a made-up authorization code at the
+  token endpoint with `client_secret_post` (as Better Auth's generic provider
+  authenticates): `invalid_client` or HTTP 401 means the credentials were
+  rejected, `invalid_grant` means they were accepted. Nobody is signed in; only
+  the error code is ever reported, never a description or secret.
+- **Wizard**: OIDC joins the enabled methods whose Test must pass (ADR-042 §5).
+- **Mock**: `mocks/keycloak/realm.mjs` — issuer
+  `http://localhost:4001/keycloak/realms/wayfinder`, Keycloak's
+  `/protocol/openid-connect/auth|token|certs|logout` paths, the shared roster
+  picker, RS256 id tokens with nonce and PKCE, and a fixed client
+  (`wayfinder` / `mock-keycloak-secret`) checked before the code, so a wrong
+  secret answers `invalid_client`. Printed by `restart.sh --with-mocks`. The
+  RS256 key, JWKS and request helpers it shares with the generic mock moved to
+  `mocks/oidc/shared.mjs`.
+- **Out of scope**: a browser sign-in from the probe; `private_key_jwt` clients.
+
+### Implementation
+
+- Domain: `auth-oidc` added to `ConnectivityTarget` and `CONNECTIVITY_TARGETS`.
+- Adapters: `health/oidc-connectivity-probe.ts` (`probeAuthOidc`), dispatched
+  by `CompositeConnectivityTester` with `oidcAllowedIssuers`; `sanitizeCause`
+  exported from `connectivity-probes.ts` for it.
+- Web: container passes the allowlist to the tester; the card shows the
+  OpenID Connect Test row when OIDC is on; the setup status reports
+  `enabledMethods.oidc` and the wizard gates on it; "Test all" includes it.
+- Mocks: `mocks/keycloak/realm.mjs` registered in `mocks/server.mjs`;
+  `mocks/oidc/shared.mjs`; `mocks/oidc/provider.mjs` uses it.
+- Tests: `oidc-connectivity-probe.test.ts` (14), `composite-connectivity-tester`
+  (allowlist passed through, target list), domain `connectivity.test.ts`,
+  `mocks/keycloak/realm.test.mjs` (12), generic mock tests unchanged and passing.
+- E2E: `enhance-oidc-sign-in.spec.ts` runs the OpenID Connect Test against the
+  Keycloak mock, expects it to pass, then saves a wrong secret and expects
+  "rejected the client ID or secret", and restores the generic mock.
+
 ## Data
 
 No migration. OIDC identities are `core_accounts` rows with `provider_id = 'oidc'`
@@ -142,7 +188,6 @@ fixtures.
 ## Known limitations
 
 - One provider; no SAML, no just-in-time accounts (ADR-034 remains proposed).
-- No setup-wizard connectivity probe for OIDC yet.
 - Providers that never send `email_verified`, or put the email only in the
   userinfo response, cannot link.
 - The provider must have `<origin>/login` registered as a post-logout redirect,

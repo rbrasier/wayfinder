@@ -528,6 +528,7 @@ const build = () => {
     graphClient,
     embeddingsProvider: embeddings,
     entraAuthority: env.ENTRA_AUTHORITY,
+    oidcAllowedIssuers,
     credentialAccounts: createCredentialAccountProbe(db),
   });
   startBackgroundInitialisation({
