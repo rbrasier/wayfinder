@@ -194,6 +194,13 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
                     label={AUTH_METHOD_LABELS.entra}
                   />
                 )}
+                {config.oidcEnabled && (
+                  <ConnectivityTest
+                    target="auth-oidc"
+                    controller={connectivity}
+                    label={AUTH_METHOD_LABELS.oidc}
+                  />
+                )}
                 {config.pkiEnabled && (
                   <ConnectivityTest
                     target="auth-pki"

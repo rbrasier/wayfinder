@@ -291,7 +291,9 @@ the user pool's app client, enable the authorization code grant with the
 the issuer `https://cognito-idp.<region>.amazonaws.com/<user-pool-id>`, the
 client ID and the client secret; the dialog shows the exact redirect URI to
 register. To stop the issuer being changed later from the UI, also set
-`OIDC_ALLOWED_ISSUERS` to that issuer on the `web` service. Create each person in Wayfinder first: OIDC sign-in never
+`OIDC_ALLOWED_ISSUERS` to that issuer on the `web` service. Save, then press **Test OpenID
+Connect** on the card: it checks the issuer, its signing keys and the client
+secret without signing anyone in. Create each person in Wayfinder first: OIDC sign-in never
 creates accounts, and links only to an address Cognito reports as verified. The
 first sign-in removes that account's password — see
 [`recovering-admin-access.md`](recovering-admin-access.md).

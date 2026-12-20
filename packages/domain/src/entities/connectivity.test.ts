@@ -11,6 +11,7 @@ describe("CONNECTIVITY_TARGETS", () => {
       "embeddings",
       "entra",
       "auth-entra",
+      "auth-oidc",
       "auth-pki",
       "auth-email-password",
       "pdf-converter",
