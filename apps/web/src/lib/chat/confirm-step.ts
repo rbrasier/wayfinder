@@ -1,7 +1,6 @@
 import {
   buildBranchDescriptors,
   ok,
-  type Flow,
   type FlowEdge,
   type FlowNode,
   type Result,
@@ -10,12 +9,9 @@ import {
 } from "@wayfinder/domain";
 import { branchChoiceSchema } from "@wayfinder/shared";
 import type { getContainer } from "@/lib/container";
-import {
-  applyAdvanceSideEffects,
-  buildGatheredContext,
-} from "@/app/api/chat/[sessionId]/stream/turn-helpers";
 import { toBranchChoiceMessages } from "./branch-choice-messages";
-import { runInBackground } from "./run-in-background";
+import { findMilestoneMessage, generatesDocument } from "./document-generation-job-stages";
+import { startDocumentGenerationJob } from "./document-generation-jobs";
 
 type Container = ReturnType<typeof getContainer>;
 
@@ -63,10 +59,58 @@ async function recomputeBranchChoice(
   return branchResult.data.object.branchChoice ?? null;
 }
 
+interface QueueAdvanceSideEffectsInput {
+  container: Container;
+  session: Session;
+  completedNode: FlowNode;
+  newNodeId: string | null;
+  messages: SessionMessage[];
+  confirmedByUserId: string;
+  isAdmin: boolean;
+}
+
+// Generating the completed step's document can take minutes on a large template,
+// and a proxy in front of the app often ends a request silent for 60 seconds, so
+// Proceed answers first. The work is queued as a durable job rather than held in
+// this process's memory, so a restart or a frozen Lambda leaves it for the
+// scheduler tick instead of a document stuck on "generating".
+async function queueAdvanceSideEffects(input: QueueAdvanceSideEffectsInput): Promise<void> {
+  const { container, session, completedNode, newNodeId, messages, confirmedByUserId, isAdmin } = input;
+  const milestone = findMilestoneMessage(messages, completedNode.id);
+  if (!milestone) return;
+
+  // Shown as generating at once, not only when the job starts (on Lambda, the next tick).
+  const documentStep = generatesDocument(completedNode);
+  if (documentStep) {
+    await container.repos.sessionMessages.updateDocumentStatus(milestone.id, "pending").catch(() => undefined);
+  }
+  const queued = await container.repos.documentGenerationJobs.enqueue({
+    sessionId: session.id,
+    messageId: milestone.id,
+    completedNodeId: completedNode.id,
+    newNodeId,
+    actorId: confirmedByUserId,
+    actorIsAdmin: isAdmin,
+  });
+  if (queued.error) {
+    if (documentStep) {
+      await container.repos.sessionMessages.updateDocumentStatus(milestone.id, "failed").catch(() => undefined);
+    }
+    await container.services.errorLogger.log({
+      level: "error",
+      message: `Could not queue the document after Proceed: ${queued.error.message}`,
+      stack: queued.error.cause instanceof Error ? (queued.error.cause.stack ?? null) : null,
+      page: "lib/chat/confirm-step",
+      metadata: { sessionId: session.id, completedNodeId: completedNode.id },
+    });
+    return;
+  }
+  startDocumentGenerationJob(container, queued.data);
+}
+
 export interface ConfirmStepInput {
   container: Container;
   session: Session;
-  flow: Flow;
   nodes: FlowNode[];
   edges: FlowEdge[];
   messages: SessionMessage[];
@@ -83,10 +127,10 @@ export interface ConfirmStepResult {
 }
 
 // Orchestrates an operator Proceed: recompute the branch for a fork, run the
-// ConfirmStepAdvance use-case, then fire the shared advance side effects so the
+// ConfirmStepAdvance use-case, then queue the shared advance side effects so the
 // outcome matches auto-advance (ADR-026).
 export async function confirmStep(input: ConfirmStepInput): Promise<Result<ConfirmStepResult>> {
-  const { container, session, flow, nodes, edges, messages, confirmedByUserId, isAdmin } = input;
+  const { container, session, nodes, edges, messages, confirmedByUserId, isAdmin } = input;
 
   const completedNode = nodes.find((node) => node.id === session.currentNodeId);
   if (!session.currentNodeId || !completedNode) {
@@ -108,59 +152,7 @@ export async function confirmStep(input: ConfirmStepInput): Promise<Result<Confi
     return ok({ advanced, needsManualBranch, newNodeId });
   }
 
-  const orgSettingResult = await container.repos.systemSettings.get("organisation_name");
-  const organisationName = orgSettingResult.error ? null : (orgSettingResult.data?.value ?? null);
-
-  const globalInstructionsResult = await container.repos.systemSettings.get("global_prompt");
-  const globalInstructions = globalInstructionsResult.error
-    ? null
-    : (globalInstructionsResult.data?.value ?? null);
-
-  const userResult = await container.repos.users.findById(confirmedByUserId);
-  const userProfile =
-    userResult.error || !userResult.data
-      ? null
-      : { name: userResult.data.name, role: userResult.data.role, team: userResult.data.team };
-
-  const aiConfig = await container.runtimeConfig.getAiConfig();
-
-  // Generating the completed step's document can take minutes on a large
-  // template, and a proxy or CDN in front of the app often ends a
-  // request that is silent for 60 seconds, so Proceed answered with a 504 while
-  // the work carried on. The
-  // session has already advanced; the milestone message is marked pending and
-  // the client picks the document up from the session events when it lands.
-  runInBackground(
-    () =>
-      applyAdvanceSideEffects({
-        container,
-        session: advanceResult.data.session,
-        flow,
-        nodes,
-        completedNode,
-        newNodeId,
-        fallbackMessages: messages,
-        gatheredContext: buildGatheredContext(messages),
-        organisationName,
-        userProfile,
-        userId: confirmedByUserId,
-        isAdmin,
-        modelName: aiConfig.models.branching,
-        globalInstructions,
-      }),
-    (error) =>
-      container.services.errorLogger.log({
-        level: "error",
-        message: "Advance side effects failed after Proceed",
-        stack: error.stack ?? null,
-        page: "lib/chat/confirm-step",
-        metadata: {
-          sessionId: advanceResult.data.session.id,
-          completedNodeId: completedNode.id,
-          error: error.message,
-        },
-      }),
-  );
+  await queueAdvanceSideEffects({ container, session, completedNode, newNodeId, messages, confirmedByUserId, isAdmin });
 
   return ok({ advanced, needsManualBranch, newNodeId });
 }

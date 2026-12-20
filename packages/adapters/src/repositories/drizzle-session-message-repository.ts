@@ -1,7 +1,6 @@
 import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   domainError,
-  effectiveDocumentStatus,
   err,
   ok,
   type AiTurnPayload,
@@ -105,10 +104,7 @@ export const buildSessionListBestConfidenceStatement = (sessionIds: readonly str
   GROUP BY ${app_session_messages.session_id}, ${app_session_messages.step_node_id}
 `;
 
-export const toSessionMessage = (
-  row: typeof app_session_messages.$inferSelect,
-  now: Date = new Date(),
-): SessionMessage => ({
+const toEntity = (row: typeof app_session_messages.$inferSelect): SessionMessage => ({
   id: row.id,
   sessionId: row.session_id,
   role: row.role,
@@ -117,13 +113,7 @@ export const toSessionMessage = (
   confidence: row.confidence,
   stepNodeId: row.step_node_id,
   document: row.document ?? null,
-  documentStatus: effectiveDocumentStatus(
-    row.document_status ?? null,
-    // The raw-SQL reads (db.execute) bypass drizzle's column mapping, and its
-    // postgres-js driver leaves timestamps as strings there.
-    row.document_status_changed_at ? new Date(row.document_status_changed_at) : null,
-    now,
-  ),
+  documentStatus: row.document_status ?? null,
   aiPayload: (row.ai_payload as AiTurnPayload | null) ?? null,
   seq: typeof row.seq === "number" ? row.seq : Number(row.seq),
   createdAt: row.created_at,
@@ -145,12 +135,11 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
           step_node_id: input.stepNodeId ?? null,
           document: input.document ?? undefined,
           document_status: input.documentStatus ?? undefined,
-          document_status_changed_at: input.documentStatus ? new Date() : undefined,
           ai_payload: input.aiPayload ?? undefined,
         })
         .returning();
       if (!row) return err(domainError("INFRA_FAILURE", "Message insert returned no row."));
-      return ok(toSessionMessage(row));
+      return ok(toEntity(row));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to create session message.", cause));
     }
@@ -162,7 +151,7 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
         .select()
         .from(app_session_messages)
         .where(eq(app_session_messages.id, id));
-      return ok(row ? toSessionMessage(row) : null);
+      return ok(row ? toEntity(row) : null);
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to find session message.", cause));
     }
@@ -175,7 +164,7 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
         .from(app_session_messages)
         .where(eq(app_session_messages.session_id, sessionId))
         .orderBy(asc(app_session_messages.created_at));
-      return ok(rows.map((row) => toSessionMessage(row)));
+      return ok(rows.map(toEntity));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to list session messages.", cause));
     }
@@ -219,7 +208,7 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
       )) as unknown as (typeof app_session_messages.$inferSelect)[];
       // Query returns newest-first so the LIMIT keeps the tail; hand back the
       // caller a chronological slice.
-      return ok(rows.map((row) => toSessionMessage(row)).reverse());
+      return ok(rows.map(toEntity).reverse());
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to load latest session messages.", cause));
     }
@@ -230,7 +219,7 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
       const rows = (await this.db.execute(
         buildStepAssistantMessagesStatement(sessionId, nodeId),
       )) as unknown as (typeof app_session_messages.$inferSelect)[];
-      return ok(rows.map((row) => toSessionMessage(row)));
+      return ok(rows.map(toEntity));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to load step assistant messages.", cause));
     }
@@ -241,7 +230,7 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
       const rows = (await this.db.execute(
         buildListSinceStatement(sessionId, afterCreatedAt),
       )) as unknown as (typeof app_session_messages.$inferSelect)[];
-      return ok(rows.map((row) => toSessionMessage(row)));
+      return ok(rows.map(toEntity));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to load session messages since cursor.", cause));
     }
@@ -255,7 +244,7 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
       const rows = (await this.db.execute(
         buildListSinceSeqStatement(sessionId, afterSeq),
       )) as unknown as (typeof app_session_messages.$inferSelect)[];
-      return ok(rows.map((row) => toSessionMessage(row)));
+      return ok(rows.map(toEntity));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to load session messages since seq.", cause));
     }
@@ -305,11 +294,11 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
     try {
       const [row] = await this.db
         .update(app_session_messages)
-        .set({ document, document_status: "complete", document_status_changed_at: new Date() })
+        .set({ document, document_status: "complete" })
         .where(eq(app_session_messages.id, id))
         .returning();
       if (!row) return err(domainError("NOT_FOUND", "Session message not found."));
-      return ok(toSessionMessage(row));
+      return ok(toEntity(row));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to update session message document.", cause));
     }
@@ -319,11 +308,11 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
     try {
       const [row] = await this.db
         .update(app_session_messages)
-        .set({ document_status: status, document_status_changed_at: new Date() })
+        .set({ document_status: status })
         .where(eq(app_session_messages.id, id))
         .returning();
       if (!row) return err(domainError("NOT_FOUND", "Session message not found."));
-      return ok(toSessionMessage(row));
+      return ok(toEntity(row));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to update session message document status.", cause));
     }
@@ -337,7 +326,7 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
         .where(eq(app_session_messages.id, id))
         .returning();
       if (!row) return err(domainError("NOT_FOUND", "Session message not found."));
-      return ok(toSessionMessage(row));
+      return ok(toEntity(row));
     } catch (cause) {
       return err(domainError("INFRA_FAILURE", "Failed to update session message AI payload.", cause));
     }
