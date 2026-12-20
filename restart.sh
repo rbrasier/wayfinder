@@ -8,6 +8,8 @@
 #                           MCP tools mock is at :4001/mcp, the mock Entra
 #                           identity provider at :4001/entra, the mock Microsoft
 #                           Graph at :4001/graph, the mock HR roster at :4001/hr,
+#                           the mock OIDC provider at :4001/oidc, a mock
+#                           Keycloak realm at :4001/keycloak/realms/wayfinder,
 #                           the mock PKI reverse proxy at :4001/pki, a mock
 #                           ParlView at :4001/parlview (its search and captions
 #                           endpoints, as an Event Watch source whose hearings
@@ -281,6 +283,22 @@ if [ "$WITH_MOCKS" -eq 1 ]; then
     Tenant ID      mock-tenant
     Client ID      mock-client
     Client secret  mock-secret
+
+  mock OIDC provider at http://localhost:$MOCKS_PORT/oidc
+  To use it, tick OpenID Connect at /admin/settings -> Authentication -> Edit
+  and paste these; sign in as any address, ticking "not verified" to test a
+  refusal:
+    Issuer URL     http://localhost:$MOCKS_PORT/oidc
+    Client ID      mock-client
+    Client secret  mock-secret
+
+  mock Keycloak realm at http://localhost:$MOCKS_PORT/keycloak/realms/wayfinder
+  The same OpenID Connect setup against a Keycloak-shaped provider: pick a
+  person from the shared roster. Its client secret is really checked, so the
+  OpenID Connect "Test" on the Authentication card fails on a wrong one.
+    Issuer URL     http://localhost:$MOCKS_PORT/keycloak/realms/wayfinder
+    Client ID      wayfinder
+    Client secret  mock-keycloak-secret
 
   mock lookup sources at http://localhost:$MOCKS_PORT/lookup/...
   Three value sets for external-sourced template fields, registered at

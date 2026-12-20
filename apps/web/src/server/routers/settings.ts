@@ -690,16 +690,17 @@ export const settingsRouter = router({
       storage: { configured: isStorageConfigured(storage) },
       ai: { configured: isAiConfigured(ai) },
       auth: {
-        configured: isAtLeastOneMethodEnabled(
-          auth,
-          ctx.container.runtimeConfig.isPkiEnvConfigured(),
-        ),
+        configured: isAtLeastOneMethodEnabled(auth, {
+          pkiTrustedProxies: ctx.container.runtimeConfig.isPkiEnvConfigured(),
+          oidcAllowedIssuers: ctx.container.oidcAllowedIssuers,
+        }),
         // Which methods the wizard must gate on: only enabled ones are tested
         // (ADR-042 §5), so turning one off is the escape hatch when its probe
         // fails for a transient reason.
         enabledMethods: {
           emailPassword: auth.emailPasswordEnabled,
           entra: auth.entraEnabled,
+          oidc: auth.oidcEnabled,
           pki: auth.pkiEnabled,
         },
       },

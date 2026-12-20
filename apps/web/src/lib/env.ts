@@ -169,6 +169,11 @@ const serverEnvSchema = z.object({
   // sign-in flow must not be repointable at an arbitrary host from the UI.
   // Used by the local mock Entra server (restart.sh --with-mocks).
   ENTRA_AUTHORITY: z.string().url().optional(),
+  // OpenID Connect sign-in is configured by an admin in settings. This pins
+  // which issuers they may choose (comma or whitespace separated): sign-in links
+  // accounts by verified email, so whoever picks the issuer decides whose email
+  // claims are believed. Unset allows any https issuer.
+  OIDC_ALLOWED_ISSUERS: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

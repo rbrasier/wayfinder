@@ -256,6 +256,13 @@ full upgrade sequence.
   or set `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`. A stored
   config always wins over the environment. For a sovereign cloud, override
   `ENTRA_AUTHORITY`.
+- **Any other OpenID Connect provider** (Okta, Auth0, Keycloak) can sign people
+  in alongside or instead of Entra. Configure it under **Settings → General →
+  Authentication**, which shows the redirect URI to register (register
+  `${BETTER_AUTH_URL}/login` as the post-logout redirect too). It links only to
+  existing accounts whose address the provider reports as verified. Set
+  `OIDC_ALLOWED_ISSUERS` to pin which issuers an admin may choose — see
+  [`.env.example`](../../.env.example).
 - **Tracing**: set `OTEL_EXPORTER_OTLP_ENDPOINT` (and `OTEL_EXPORTER_OTLP_HEADERS`
   if the collector needs a key) on both container apps to send OpenTelemetry
   traces over OTLP/HTTP, for example to an OpenTelemetry Collector that forwards

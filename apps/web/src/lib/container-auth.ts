@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import {
   BetterAuthPasswordResetter,
   createAuth,
+  oidcProviderFor,
   type Auth,
   type AuthMethod,
   type Database,
@@ -127,6 +128,9 @@ export interface AuthRuntimeDependencies {
   readonly baseURL: string;
   readonly adminSeedEmail: string | undefined;
   readonly entraAuthority: string | undefined;
+  // OIDC_ALLOWED_ISSUERS; null leaves the issuer to the admin.
+  readonly oidcAllowedIssuers: readonly string[] | null;
+  readonly logger: { warn: (message: string) => void };
   readonly sessionRevocations: SessionRevocationRegistry;
 }
 
@@ -156,6 +160,12 @@ export const buildAuthRuntime = (dependencies: AuthRuntimeDependencies): AuthRun
 
   const buildAuth = async (): Promise<Auth> => {
     const authConfig = await dependencies.runtimeConfig.getAuthConfig();
+    // Logged once per rebuild, which happens only when the auth config changes,
+    // so an enabled-but-unusable OIDC is said once rather than per request.
+    const oidc = oidcProviderFor(authConfig, dependencies.oidcAllowedIssuers);
+    if (oidc.status === "invalid") {
+      dependencies.logger.warn(`OpenID Connect sign-in is off: ${oidc.reason}.`);
+    }
     return createAuth(dependencies.db, {
       secret: dependencies.secret,
       baseURL: dependencies.baseURL,
@@ -163,6 +173,7 @@ export const buildAuthRuntime = (dependencies: AuthRuntimeDependencies): AuthRun
       authMethod: dependencies.authMethod,
       authConfig,
       entraAuthority: dependencies.entraAuthority,
+      oidc: oidc.status === "on" ? oidc.provider : null,
       sessionRevocations: dependencies.sessionRevocations,
       // Errors are swallowed on purpose: Better Auth answers a reset request
       // with the same "if this address exists" message either way, so letting a
