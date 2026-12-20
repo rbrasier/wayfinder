@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // secret"); a route handler owns that check, so it is tested here rather than
 // through a browser.
 
-const { container, execute, resumeStalled, pollWatches, pollA2aTasks, setSecret, setFireResult } = vi.hoisted(() => {
+const { container, execute, resumeStalled, pollWatches, pollA2aTasks, processDocumentJobs, setSecret, setFireResult } = vi.hoisted(() => {
   let tickSecret: string | undefined = "correct-horse";
   let fireResult: { data: unknown } | { error: { code: string; message: string; cause?: unknown } } = {
     data: { fired: 0, recurred: 0, completed: 0 },
@@ -17,6 +17,11 @@ const { container, execute, resumeStalled, pollWatches, pollA2aTasks, setSecret,
     resumeStalled: vi.fn(async () => ({ data: { resumed: 0 } })),
     pollWatches: vi.fn(async () => ({ data: { polled: 0, started: 0, paused: 0, failed: 0 } })),
     pollA2aTasks: vi.fn(async () => ({ data: { checked: 0, finished: 0, unreachable: 0 } })),
+    processDocumentJobs: vi.fn(
+      async (): Promise<{ data: unknown } | { error: { code: string; message: string } }> => ({
+        data: { ran: 0, exhausted: 0 },
+      }),
+    ),
     container: {
       env: {
         get SCHEDULER_TICK_SECRET(): string | undefined {
@@ -52,6 +57,10 @@ vi.mock("@wayfinder/application", () => ({
 vi.mock("@/lib/automation/agent-step-result", () => ({ applyAgentStepResult: vi.fn() }));
 vi.mock("@/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
 vi.mock("@/lib/automation/event-watches", () => ({ buildPollDueWatches: () => ({ execute: pollWatches }) }));
+vi.mock("@/lib/chat/document-generation-jobs", () => ({
+  DOCUMENT_GENERATION_JOBS_PER_TICK: 1,
+  buildProcessDocumentGenerationJobs: () => ({ execute: processDocumentJobs }),
+}));
 vi.mock("@wayfinder/adapters", () => ({ SystemClock: class {} }));
 vi.mock("@/lib/scheduler/scheduled-session-fire-handler", () => ({
   ScheduledSessionFireHandler: class {},
@@ -106,6 +115,33 @@ describe("/api/internal/scheduler/tick", () => {
     await POST(tickRequest("correct-horse"));
 
     expect(pollWatches).not.toHaveBeenCalled();
+  });
+
+  it("runs document generation jobs a restart left behind, one per tick", async () => {
+    processDocumentJobs.mockClear();
+
+    await POST(tickRequest("correct-horse"));
+
+    expect(processDocumentJobs).toHaveBeenCalledWith({ limit: 1 });
+  });
+
+  it("logs a failed document generation sweep without failing the tick", async () => {
+    processDocumentJobs.mockResolvedValueOnce({ error: { code: "INFRA_FAILURE", message: "db unavailable" } });
+
+    const response = await POST(tickRequest("correct-horse"));
+
+    expect(response.status).toBe(200);
+    expect(container.services.errorLogger.log).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("document generation jobs") }),
+    );
+  });
+
+  it("does not run document generation jobs on an unauthenticated tick", async () => {
+    processDocumentJobs.mockClear();
+
+    await POST(tickRequest(undefined));
+
+    expect(processDocumentJobs).not.toHaveBeenCalled();
   });
 
   it("rejects an unauthenticated tick with 401", async () => {

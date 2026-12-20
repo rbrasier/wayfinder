@@ -75,6 +75,9 @@ export const buildClaimPendingStatement = (runId: string, limit: number): SQL =>
   WHERE id IN (
     SELECT id FROM ${app_extraction_documents}
     WHERE run_id = ${runId} AND status = 'pending'
+      -- Records are seeded after the (slow) grouping pass; a document claimed
+      -- before then would be extracted with no record to hold its fields.
+      AND EXISTS (SELECT 1 FROM ${app_extraction_records} WHERE run_id = ${runId})
     ORDER BY created_at ASC
     LIMIT ${limit}
     FOR UPDATE SKIP LOCKED
@@ -252,24 +255,29 @@ export class DrizzleExtractionRunRepository implements IExtractionRunRepository 
   ): Promise<Result<ExtractionRecord[]>> {
     if (records.length === 0) return ok([]);
     try {
-      const inserted = await this.db
-        .insert(app_extraction_records)
-        .values(
-          records.map((record) => ({
-            run_id: runId,
-            ordinal: record.ordinal,
-            label: record.label,
-          })),
-        )
-        .returning();
+      // One transaction: the claim starts as soon as the run has records, so the
+      // records and their documents' links must appear together.
+      const inserted = await this.db.transaction(async (transaction) => {
+        const rows = await transaction
+          .insert(app_extraction_records)
+          .values(
+            records.map((record) => ({
+              run_id: runId,
+              ordinal: record.ordinal,
+              label: record.label,
+            })),
+          )
+          .returning();
 
-      for (const [index, record] of records.entries()) {
-        if (record.sourceDocumentIds.length === 0) continue;
-        await this.db
-          .update(app_extraction_documents)
-          .set({ record_id: inserted[index]!.id, updated_at: new Date() })
-          .where(inArray(app_extraction_documents.id, record.sourceDocumentIds));
-      }
+        for (const [index, record] of records.entries()) {
+          if (record.sourceDocumentIds.length === 0) continue;
+          await transaction
+            .update(app_extraction_documents)
+            .set({ record_id: rows[index]!.id, updated_at: new Date() })
+            .where(inArray(app_extraction_documents.id, record.sourceDocumentIds));
+        }
+        return rows;
+      });
 
       return ok(
         inserted.map((row, index) => this.toRecord(row, records[index]?.sourceDocumentIds ?? [])),

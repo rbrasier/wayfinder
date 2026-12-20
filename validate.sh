@@ -473,7 +473,7 @@ else
   printf '%b' "$UNSAFE_ARRAYS"
 fi
 
-# ── 21. restart.sh --with-mocks does not enable Entra or Graph ───────────────
+# ── 21. restart.sh --with-mocks does not enable Entra, Graph or OIDC ─────────
 # A complete set of ENTRA_* credentials switches Entra on by itself, with no DB
 # row and no admin action (ADR-025 §1, buildEnvAuthConfig), and a complete set of
 # M365_* credentials is what buildPeopleDirectory reads as "Graph is configured".
@@ -481,12 +481,14 @@ fi
 # every mocked install and make local behaviour differ from a real deployment.
 # The mock supplies the host overrides only — ENTRA_AUTHORITY, M365_GRAPH_BASE_URL
 # and M365_AUTHORITY — and prints the credentials for the admin to paste in.
-section "21. restart.sh --with-mocks does not pre-fill Entra or Graph credentials"
-CREDENTIAL_EXPORTS=$(grep -nE '^[[:space:]]*export[[:space:]]+(ENTRA|M365)_(TENANT_ID|CLIENT_ID|CLIENT_SECRET)=' restart.sh || true)
+# OIDC sign-in is env-only, so any OIDC_* setting is a credential here: a full set
+# turns it on and a partial one logs a misconfiguration on every start.
+section "21. restart.sh --with-mocks does not pre-fill Entra, Graph or OIDC credentials"
+CREDENTIAL_EXPORTS=$(grep -nE '^[[:space:]]*export[[:space:]]+((ENTRA|M365)_(TENANT_ID|CLIENT_ID|CLIENT_SECRET)|OIDC_(ISSUER|CLIENT_ID|CLIENT_SECRET))=' restart.sh || true)
 if [ -z "$CREDENTIAL_EXPORTS" ]; then
-  pass "restart.sh exports no Entra or M365 credentials — a mocked install starts with both off"
+  pass "restart.sh exports no Entra, M365 or OIDC credentials — a mocked install starts with all three off"
 else
-  fail "restart.sh exports credentials, which auto-enables Entra or Graph on a mocked install:"
+  fail "restart.sh exports credentials, which auto-enables Entra, Graph or OIDC on a mocked install:"
   echo "$CREDENTIAL_EXPORTS" | sed 's/^/  /'
 fi
 

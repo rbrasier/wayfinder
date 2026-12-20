@@ -604,27 +604,17 @@ export interface ApplyAdvanceSideEffectsInput {
 // The post-advance side effects shared by the auto-advance turn and the operator
 // Proceed path (ADR-026): generate the completed step's document, then open the
 // next step (AI opener) or dispatch a scheduled / auto node. Extracted verbatim
-// from the stream route so both callers produce an identical outcome.
+// from the stream route so both callers produce an identical outcome. Proceed runs
+// the two halves as the stages of a durable job (document-generation-jobs.ts).
 export async function applyAdvanceSideEffects(input: ApplyAdvanceSideEffectsInput): Promise<void> {
-  const {
-    container,
-    session,
-    flow,
-    nodes,
-    completedNode,
-    newNodeId,
-    fallbackMessages,
-    gatheredContext,
-    organisationName,
-    userProfile,
-    userId,
-    isAdmin,
-    modelName,
-    globalInstructions,
-    precomputedDocument,
-    onDocumentGenerationChange,
-    onToolActivity,
-  } = input;
+  await generateCompletedStepOutput(input);
+  await openNextStep(input);
+}
+
+// The completed step's output: its document, or a structured step's record.
+export async function generateCompletedStepOutput(input: ApplyAdvanceSideEffectsInput): Promise<void> {
+  const { container, session, flow, nodes, completedNode, userId, precomputedDocument, onDocumentGenerationChange } =
+    input;
 
   const completedNodeConfig = completedNode.config as unknown as ConversationalNodeConfig;
 
@@ -677,6 +667,27 @@ export async function applyAdvanceSideEffects(input: ApplyAdvanceSideEffectsInpu
       });
     }
   }
+}
+
+// Opens the step the session advanced to: an AI opener, or a scheduled / auto /
+// MCP / unattended dispatch.
+export async function openNextStep(input: ApplyAdvanceSideEffectsInput): Promise<void> {
+  const {
+    container,
+    session,
+    flow,
+    nodes,
+    newNodeId,
+    fallbackMessages,
+    gatheredContext,
+    organisationName,
+    userProfile,
+    userId,
+    isAdmin,
+    modelName,
+    globalInstructions,
+    onToolActivity,
+  } = input;
 
   if (!newNodeId) return;
 

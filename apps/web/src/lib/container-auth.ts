@@ -4,6 +4,7 @@ import {
   createAuth,
   type Auth,
   type AuthMethod,
+  type OidcProviderOptions,
   type Database,
   type PkiEnvDefaults,
   type RuntimeConfigStore,
@@ -127,6 +128,7 @@ export interface AuthRuntimeDependencies {
   readonly baseURL: string;
   readonly adminSeedEmail: string | undefined;
   readonly entraAuthority: string | undefined;
+  readonly oidc: OidcProviderOptions | null;
   readonly sessionRevocations: SessionRevocationRegistry;
 }
 
@@ -163,6 +165,7 @@ export const buildAuthRuntime = (dependencies: AuthRuntimeDependencies): AuthRun
       authMethod: dependencies.authMethod,
       authConfig,
       entraAuthority: dependencies.entraAuthority,
+      oidc: dependencies.oidc,
       sessionRevocations: dependencies.sessionRevocations,
       // Errors are swallowed on purpose: Better Auth answers a reset request
       // with the same "if this address exists" message either way, so letting a

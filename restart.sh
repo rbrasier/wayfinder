@@ -8,6 +8,7 @@
 #                           MCP tools mock is at :4001/mcp, the mock Entra
 #                           identity provider at :4001/entra, the mock Microsoft
 #                           Graph at :4001/graph, the mock HR roster at :4001/hr,
+#                           the mock OIDC provider at :4001/oidc,
 #                           the mock PKI reverse proxy at :4001/pki, a mock
 #                           ParlView at :4001/parlview (its search and captions
 #                           endpoints, as an Event Watch source whose hearings
@@ -281,6 +282,14 @@ if [ "$WITH_MOCKS" -eq 1 ]; then
     Tenant ID      mock-tenant
     Client ID      mock-client
     Client secret  mock-secret
+
+  mock OIDC provider at http://localhost:$MOCKS_PORT/oidc
+  OIDC sign-in is env-only and nothing is exported (any OIDC_* set here would
+  switch it on for every mocked install). To use it, add these to .env and
+  restart; sign in as any address, ticking "not verified" to test a refusal:
+    OIDC_ISSUER=http://localhost:$MOCKS_PORT/oidc
+    OIDC_CLIENT_ID=mock-client
+    OIDC_CLIENT_SECRET=mock-secret
 
   mock lookup sources at http://localhost:$MOCKS_PORT/lookup/...
   Three value sets for external-sourced template fields, registered at

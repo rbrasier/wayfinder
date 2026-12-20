@@ -291,15 +291,25 @@ export const isSelfServicePasswordResetAvailable = (
   emailConfigured: boolean,
 ): boolean => config.emailPasswordEnabled && emailConfigured;
 
+// What the deployment environment contributes to sign-in, outside AuthConfig.
+export interface SignInEnvironment {
+  readonly pkiTrustedProxies: boolean;
+  // OIDC sign-in is env-only (no AuthConfig flag), so it counts whenever configured.
+  readonly oidcSignIn: boolean;
+}
+
 // Guards the lockout invariant: an admin must never disable every method.
-// envHasTrustedProxies is required rather than defaulted on purpose — a caller
+// The environment is required rather than defaulted on purpose — a caller
 // that forgets it should be a compile error, because that caller is precisely
 // the lockout bug this guard prevents (ADR-042 §4).
 export const isAtLeastOneMethodEnabled = (
   config: AuthConfig,
-  envHasTrustedProxies: boolean,
+  environment: SignInEnvironment,
 ): boolean =>
-  config.emailPasswordEnabled || config.entraEnabled || isPkiUsable(config, envHasTrustedProxies);
+  config.emailPasswordEnabled ||
+  config.entraEnabled ||
+  environment.oidcSignIn ||
+  isPkiUsable(config, environment.pkiTrustedProxies);
 
 // Where the approver directory gets the Microsoft Entra app registration it
 // queries Graph with. Most tenants issue one registration and use it for

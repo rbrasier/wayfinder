@@ -17,7 +17,18 @@ import {
   type IObjectStorage,
   type Result,
 } from "@wayfinder/domain";
+import { clampOutputBudget } from "./output-budget";
+import { runFacts } from "./run-facts";
 import { loadExtractionSchemaForVersion } from "./run-schema";
+
+// The provider's default (4096) was exhausted by a long digest, leaving the
+// narrative cut off or empty; this is the extraction calls' ceiling.
+const NARRATIVE_OUTPUT_TOKENS = clampOutputBudget(8192);
+
+// Said in the summary rather than dropping the section, so a reader knows the
+// narrative is missing and that generating again may produce it.
+const NARRATIVE_UNAVAILABLE =
+  "The AI narrative could not be written this time. Generate the documents again to retry; the counts above are complete.";
 
 export interface GenerateRunDocumentsInput {
   runId: string;
@@ -209,11 +220,22 @@ export class GenerateRunDocuments {
       flowId: run.flowId,
       system:
         "You summarise the results of a bulk document-extraction run for a non-technical operator. " +
-        "Write two or three short paragraphs of plain prose. Do not invent figures beyond those given.",
-      prompt: `Instruction: ${schema.output.instruction || "Summarise the extracted records."}\n\nRecords:\n${digest}`,
+        "Write two or three short paragraphs of plain prose. Do not invent figures beyond those given. " +
+        "Every count you state (how many records, how many gave a value, how many chose an option) must be taken " +
+        "from the Facts section, which was computed from all the records; never count the records yourself, and " +
+        "when you list names after a count, list exactly the names the Facts give for it. " +
+        "Before saying a record leaves something out, unpriced or unanswered, check that record's values: if any of " +
+        "them gives it, do not say it is missing.",
+      prompt: [
+        `Instruction: ${schema.output.instruction || "Summarise the extracted records."}`,
+        `Facts:\n${runFacts(schema.fields, records)}`,
+        `Records:\n${digest}`,
+      ].join("\n\n"),
+      maxTokens: NARRATIVE_OUTPUT_TOKENS,
+      reasoning: "off",
     });
 
-    if (result.error) return "";
+    if (result.error || result.data.text.trim().length === 0) return NARRATIVE_UNAVAILABLE;
     // Said in the summary itself, not only the UI, because the narrative is the
     // part a reader quotes onward without the record counts beside it.
     const coverage =
@@ -234,7 +256,7 @@ export class GenerateRunDocuments {
     const lines = [
       "# Run summary",
       "",
-      `**Records:** ${completeness.done} of ${completeness.total} complete · ${completeness.exceptions} exception(s)`,
+      `**Records:** ${records.length} · **Files:** ${completeness.done} of ${completeness.total} complete · ${completeness.exceptions} exception(s)`,
       "",
       "## Field completeness",
       "",
