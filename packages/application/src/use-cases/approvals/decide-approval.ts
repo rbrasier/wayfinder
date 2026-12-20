@@ -3,9 +3,7 @@ import {
   buildApprovalDecisionMessage,
   buildApprovalRecord,
   buildAttestationBlock,
-  changesRequestedTargetOf,
   deriveStepKeys,
-  nearestEditableNodeId,
   domainError,
   err,
   ok,
@@ -13,9 +11,7 @@ import {
   type ApprovalDecision,
   type ApprovalNodeConfig,
   type ApprovalStatus,
-  type CompletedStep,
   type FlowNode,
-  type FlowNodeType,
   type IApprovalRepository,
   type IAuditLogger,
   type IFlowEdgeRepository,
@@ -44,7 +40,9 @@ import {
 } from "./approval-record-keys";
 import type { ResolveApprovalSubject } from "./resolve-approval-subject";
 import { loneSignatureSlot } from "./signature-slot";
+import { subjectDocumentReady } from "./subject-document";
 import { decisionSigningGate, type DecisionSigningDeps } from "./decision-signing-gate";
+import { DecisionRouting, flowNodesOf, type DecisionEffect } from "./decision-routing";
 
 // A decision that happened outside Wayfinder, being recorded by someone other
 // than the approver (ADR-055). Its presence is what switches the four
@@ -142,21 +140,12 @@ interface ResolvedSubject {
   signatureFieldKey: string | null;
 }
 
-// A committed decision plus how the chat and notification side effects should
-// describe it. Produced inside the transaction, consumed after it commits.
-interface DecisionEffect {
-  output: DecideApprovalOutput;
-  routedBack: boolean;
-  // Set when a change request could not resolve a step to return to. The
-  // decision still stands and the session is held, not cancelled — the message
-  // tells the operator why nothing moved.
-  routingError?: string;
-}
-
 // Records an approver's decision. Approve snapshots the step outputs and advances
 // the session; reject / changes-requested surface the comment and hold. The
 // outcome is projected onto the node's step-output metadata for reporting.
 export class DecideApproval {
+  private readonly routing: DecisionRouting;
+
   constructor(
     private readonly unitOfWork: IUnitOfWork,
     private readonly approvals: IApprovalRepository,
@@ -178,7 +167,9 @@ export class DecideApproval {
     private readonly approvalSubject?: ResolveApprovalSubject,
     private readonly applySignature?: ApplyApprovalSignature,
     private readonly signing?: DecisionSigningDeps,
-  ) {}
+  ) {
+    this.routing = new DecisionRouting(sessions, flowEdges, sessionStepOutputs, messages, flowNodes);
+  }
 
   async execute(input: DecideApprovalInput): Promise<Result<DecideApprovalOutput>> {
     const found = await this.approvals.findById(input.approvalId);
@@ -205,6 +196,10 @@ export class DecideApproval {
       this.recordedDeciderId(approval, input),
       input.offSystem ? approval.approverEmail : null,
     );
+    if (input.decision === "approved") {
+      const ready = await subjectDocumentReady(this.messages, approval.sessionId, subject.nodeId);
+      if (ready.error) return ready;
+    }
     const signing = await decisionSigningGate(this.signing, approval, input, subject.signatureFieldKey);
     if (signing.error) return signing;
     const edits = await this.approverEdits(approval, input, subject.nodeId);
@@ -399,10 +394,8 @@ export class DecideApproval {
     return [...keys];
   }
 
-  private async flowNodesOfFlow(flowId: string): Promise<FlowNode[]> {
-    if (!this.flowNodes) return [];
-    const result = await this.flowNodes.listByFlow(flowId);
-    return result.error ? [] : result.data;
+  private flowNodesOfFlow(flowId: string): Promise<FlowNode[]> {
+    return flowNodesOf(this.flowNodes, flowId);
   }
 
   // Who the row will name as having decided. Ordinarily the caller; on an
@@ -497,9 +490,9 @@ export class DecideApproval {
     const decided = updated.data;
 
     if (input.decision === "approved") {
-      return this.advance(repositories, decided);
+      return this.routing.advance(repositories, decided);
     }
-    return this.routeBackOrCancel(repositories, decided, input);
+    return this.routing.routeBackOrCancel(repositories, decided, input);
   }
 
   // Approve/reject is gated to the assigned approver (or an admin). A user-id
@@ -594,100 +587,6 @@ export class DecideApproval {
     }
   }
 
-  // `changes_requested` always routes back; `rejected` routes back only when the
-  // approver chose to. Cancelling is reachable from exactly one place — an
-  // explicit reject-and-close — because a session that cannot resolve a return
-  // target has a routing gap, and turning a routing gap into data loss is what
-  // this method used to do (ADR-044 §3).
-  private async routeBackOrCancel(
-    repositories: TransactionalRepositories,
-    approval: Approval,
-    input: DecideApprovalInput,
-  ): Promise<Result<DecisionEffect>> {
-    const sessionResult = await this.sessions.findById(approval.sessionId);
-    if (sessionResult.error) return sessionResult;
-    const session = sessionResult.data;
-    if (!session) {
-      return err(domainError("NOT_FOUND", `Session ${approval.sessionId} not found.`));
-    }
-
-    const shouldRouteBack = input.decision === "changes_requested" || input.routeBack === true;
-    if (!shouldRouteBack) {
-      const cancelled = await repositories.sessions.update(session.id, { status: "cancelled" });
-      if (cancelled.error) return cancelled;
-      return ok({
-        output: { approval, advanced: false, newNodeId: null, sessionCompleted: true },
-        routedBack: false,
-      });
-    }
-
-    const targetNodeId = await this.returnTarget(approval);
-    if (!targetNodeId) {
-      // Held, not cancelled. The session stays on the approval node with the
-      // problem named in the thread, so an author can fix the flow and the work
-      // survives.
-      return ok({
-        output: { approval, advanced: false, newNodeId: null, sessionCompleted: false },
-        routedBack: true,
-        routingError:
-          "The approver asked for changes, but this approval step has no step to return to. Set \"On changes requested, return to\" on the approval step.",
-      });
-    }
-
-    const moved = await repositories.sessions.update(session.id, {
-      currentNodeId: targetNodeId,
-      // Records the approval node that sent the work back, rather than null.
-      // The checkpoint keeps describing the last real transition, so a second
-      // change request has a coherent graph to reason about (ADR-044 §4).
-      graphCheckpoint: { currentNodeId: targetNodeId, advancedFrom: approval.nodeId },
-    });
-    if (moved.error) return moved;
-    return ok({
-      output: { approval, advanced: true, newNodeId: targetNodeId, sessionCompleted: false },
-      routedBack: true,
-    });
-  }
-
-  // Where work resumes: the step the author named, or the nearest prior step an
-  // operator can actually change. Never `advancedFrom` — with two approvals in
-  // sequence that names the previous *approval*, a node with nothing to edit.
-  private async returnTarget(approval: Approval): Promise<string | null> {
-    const nodes = await this.flowNodesOfFlow(approval.flowId);
-    const config = (nodes.find((node) => node.id === approval.nodeId)?.config ??
-      {}) as unknown as ApprovalNodeConfig;
-    const target = changesRequestedTargetOf(config);
-
-    if (target.kind === "step") {
-      // A named node that has since been deleted resolves to nothing, which
-      // holds the session rather than routing it somewhere arbitrary.
-      return nodes.some((node) => node.id === target.nodeId) ? target.nodeId : null;
-    }
-
-    const completed = await this.completedSteps(approval.sessionId);
-    const nodeTypes = new Map<string, FlowNodeType>(nodes.map((node) => [node.id, node.type]));
-    return nearestEditableNodeId(completed, nodeTypes, approval.nodeId);
-  }
-
-  // The same taken-path input the subject resolver uses, so "last completed
-  // step" and `nearest_editable` cannot come to disagree about what ran.
-  private async completedSteps(sessionId: string): Promise<CompletedStep[]> {
-    const outputs = await this.sessionStepOutputs.listBySession(sessionId);
-    const fromOutputs = outputs.error
-      ? []
-      : outputs.data.map((output) => ({ nodeId: output.nodeId, createdAt: output.createdAt }));
-
-    if (!this.messages) return fromOutputs;
-    const messages = await this.messages.listBySession(sessionId);
-    if (messages.error) return fromOutputs;
-
-    return [
-      ...fromOutputs,
-      ...messages.data
-        .filter((message) => message.stepNodeId)
-        .map((message) => ({ nodeId: message.stepNodeId!, createdAt: message.createdAt })),
-    ];
-  }
-
   private async snapshot(sessionId: string): Promise<Record<string, unknown> | null> {
     const outputs = await this.sessionStepOutputs.listBySession(sessionId);
     if (outputs.error) return null;
@@ -744,50 +643,5 @@ export class DecideApproval {
       (candidate) => candidate.nodeId === approval.nodeId && candidate.status !== "pending",
     );
     return Math.max(decided.length, 1);
-  }
-
-  private async advance(
-    repositories: TransactionalRepositories,
-    approval: Approval,
-  ): Promise<Result<DecisionEffect>> {
-    const sessionResult = await this.sessions.findById(approval.sessionId);
-    if (sessionResult.error) return sessionResult;
-    const session = sessionResult.data;
-    if (!session) {
-      return err(domainError("NOT_FOUND", `Session ${approval.sessionId} not found.`));
-    }
-
-    const edgesResult = await this.flowEdges.listByFlow(approval.flowId);
-    if (edgesResult.error) return edgesResult;
-    const outgoing = edgesResult.data.filter((edge) => edge.fromNodeId === approval.nodeId);
-
-    if (outgoing.length === 0) {
-      const completed = await repositories.sessions.update(session.id, { status: "complete" });
-      if (completed.error) return completed;
-      return ok({
-        output: { approval, advanced: true, newNodeId: null, sessionCompleted: true },
-        routedBack: false,
-      });
-    }
-
-    // A fork after an approval cannot be auto-chosen; the session parks at the
-    // node for the operator to pick a branch, mirroring the other advance paths.
-    if (outgoing.length > 1) {
-      return ok({
-        output: { approval, advanced: false, newNodeId: null, sessionCompleted: false },
-        routedBack: false,
-      });
-    }
-
-    const newNodeId = outgoing[0]!.toNodeId;
-    const moved = await repositories.sessions.update(session.id, {
-      currentNodeId: newNodeId,
-      graphCheckpoint: { currentNodeId: newNodeId, advancedFrom: approval.nodeId },
-    });
-    if (moved.error) return moved;
-    return ok({
-      output: { approval, advanced: true, newNodeId, sessionCompleted: false },
-      routedBack: false,
-    });
   }
 }

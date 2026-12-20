@@ -211,6 +211,16 @@ All three Bedrock values must be set together — the provider is treated as
 unconfigured unless region, key id and secret are all present. Request model
 access in the Bedrock console first; a new account has none by default.
 
+### Tracing (optional)
+
+Both services send OpenTelemetry traces over OTLP/HTTP when
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set — for example an AWS Distro for
+OpenTelemetry collector sidecar at `http://localhost:4318`, forwarding to X-Ray
+or CloudWatch. Set it on both services; they name themselves `wayfinder-web`
+and `wayfinder-api`. URLs are cut to a path or an origin and error text is
+dropped before export; [`.env.example`](../../.env.example) lists what is sent.
+`OTEL_TRACES_EXPORTER=none` turns tracing off.
+
 ## 7. Define the ECS services
 
 Two task definitions off the same image, both on Fargate with `awslogs` to

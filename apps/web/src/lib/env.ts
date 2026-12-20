@@ -88,6 +88,9 @@ const serverEnvSchema = z.object({
   // Shared secret the API scheduler heartbeat presents to the internal tick
   // endpoint. The endpoint refuses to fire unless this is set and matches.
   SCHEDULER_TICK_SECRET: z.string().optional(),
+  // Set by the Lambda runtime itself. Lambda freezes the process once a response
+  // is sent, so work queued by a request is left for the scheduler tick there.
+  AWS_LAMBDA_FUNCTION_NAME: z.string().optional(),
   // How many due schedules one tick claims and fires. Raise it (with more API
   // workers) to drain a backlog faster; the claim is FOR UPDATE SKIP LOCKED so
   // concurrent ticks never double-fire (ADR-019, scaling wall #8).

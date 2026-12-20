@@ -4,6 +4,10 @@ import { getContainer } from "@/lib/container";
 import { ScheduledSessionFireHandler } from "@/lib/scheduler/scheduled-session-fire-handler";
 import { kickUnattendedRun } from "@/lib/automation/unattended-runs";
 import { buildPollDueWatches } from "@/lib/automation/event-watches";
+import {
+  DOCUMENT_GENERATION_JOBS_PER_TICK,
+  buildProcessDocumentGenerationJobs,
+} from "@/lib/chat/document-generation-jobs";
 
 // An unattended run untouched this long on a step the driver runs alone has lost
 // its hook (a callback, a crash); the sweep drives it on (ADR-065 §2).
@@ -31,10 +35,22 @@ const pollEventWatches = async (container: Container): Promise<void> => {
   if (polled.error) await logTickError(container, `Polling event watches failed: ${polled.error.message}`, polled.error.code);
 };
 
+// Awaited, not kicked: on Lambda this request is the only thing keeping the run
+// alive. Runs last, so a long generation never holds up the schedules above it.
+const runDocumentGenerationJobs = async (container: Container): Promise<void> => {
+  const processed = await buildProcessDocumentGenerationJobs(container).execute({
+    limit: DOCUMENT_GENERATION_JOBS_PER_TICK,
+  });
+  if (processed.error) {
+    await logTickError(container, `Running document generation jobs failed: ${processed.error.message}`, processed.error.code);
+  }
+};
+
 // Internal endpoint driven by the API server's scheduler heartbeat. It claims
 // due schedules, fires them (advancing the session + generating the next
 // message), recurs/completes, and records each fire to the run log. It also
-// sweeps stalled unattended runs and polls due event watches. Protected by
+// sweeps stalled unattended runs, polls due event watches, and runs document
+// generation jobs Proceed queued that a restart or a frozen Lambda left behind. Protected by
 // a shared secret so only the heartbeat can trigger it.
 export async function POST(req: Request): Promise<Response> {
   const container = getContainer();
@@ -76,6 +92,7 @@ export async function POST(req: Request): Promise<Response> {
     await logTickError(container, `Resuming stalled unattended runs failed: ${resumed.error.message}`, resumed.error.code);
   }
   await pollEventWatches(container);
+  await runDocumentGenerationJobs(container);
 
   return Response.json({ data: result.data });
 }

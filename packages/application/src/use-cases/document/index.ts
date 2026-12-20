@@ -1,6 +1,7 @@
 export * from "./capture-structured-output";
 export * from "./field-resolution";
 export * from "./generate-document";
+export * from "./process-document-generation-jobs";
 export * from "./grade-document";
 export * from "./reindex-all-documents";
 export * from "./render-data";
