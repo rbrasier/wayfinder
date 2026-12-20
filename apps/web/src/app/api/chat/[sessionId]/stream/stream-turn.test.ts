@@ -127,6 +127,21 @@ describe("streamTurn", () => {
     expect(passed.messages?.[1]).toEqual({ role: "user", content: "hello" });
   });
 
+  // A template step's turn carries the reply and every extracted field in one
+  // object; left to the provider's default cap, a long one was cut mid-object and
+  // the whole turn discarded.
+  it("asks for an output budget large enough for a template step's whole turn", async () => {
+    const { llm, streamObject } = fakeLlm({
+      partials: [{ response: "hi" }],
+      object: { response: "hi", rationale: "", stepCompleteConfidence: 0, contextGathered: [] },
+    });
+
+    await streamTurn({ llm, purpose: "chat-turn", schema, system: "prefix", messages: [], writer: writerStub() });
+
+    const passed = streamObject.mock.calls[0]![0] as StreamObjectInput;
+    expect(passed.maxTokens).toBeGreaterThanOrEqual(16_000);
+  });
+
   it("rejects when the port's onError callback fires instead of hanging", async () => {
     const { llm } = fakeLlm({
       partials: [],

@@ -5,6 +5,17 @@ export async function register() {
   // compilation this folds to `if (false)` and the imports — which reach node-only
   // modules such as @grpc/grpc-js — are eliminated instead of failing to resolve.
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // First, so every span after it is recorded. Nothing starts unless an
+    // OTLP endpoint (or OTEL_TRACES_EXPORTER=console) is set.
+    const { flushTelemetryOnSignals, startTelemetry } = await import("@wayfinder/adapters/telemetry");
+    const telemetry = startTelemetry({
+      serviceName: "wayfinder-web",
+      instrumentExpress: false,
+      traceIncomingHttp: false,
+    });
+    // Next.js owns shutdown and exits once requests drain, so this flush is best effort.
+    if (telemetry) flushTelemetryOnSignals(telemetry);
+
     if (process.env.NODE_ENV === "production") {
       // Lazy import to keep the container out of the development bundle too.
       const { getContainer } = await import("@/lib/container");

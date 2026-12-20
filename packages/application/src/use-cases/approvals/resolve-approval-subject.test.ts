@@ -270,6 +270,14 @@ describe("ResolveApprovalSubject — custom case", () => {
     });
   });
 
+  it("asks for the one-sentence subject with reasoning off", async () => {
+    const { useCase, languageModel } = build({ nodes: customNodes });
+
+    await useCase.execute({ approvalId: "approval-1" });
+
+    expect(languageModel.generateText.mock.calls[0]![0]).toMatchObject({ reasoning: "off" });
+  });
+
   it("caches the summary on the pending approval so a second read does not recompute it", async () => {
     const { useCase, languageModel } = build({ nodes: customNodes });
 

@@ -1,13 +1,20 @@
 import { TRPCError } from "@trpc/server";
+import { OIDC_PROVIDER_ID } from "@wayfinder/adapters";
 import { z } from "zod";
 import {
   AUTH_CONFIG_SETTING_KEY,
+  DEFAULT_OIDC_DISPLAY_NAME,
+  OIDC_DISPLAY_NAME_MAX_LENGTH,
   isAtLeastOneMethodEnabled,
   isEntraConfigured,
+  isOidcUsable,
   isPkiUsable,
+  normaliseOidcIssuer,
+  oidcIssuerProblem,
   isSelfServicePasswordResetAvailable,
   sessionPolicyViolations,
   type AuthConfig,
+  type OidcSettings,
 } from "@wayfinder/domain";
 import { adminProcedure, publicProcedure } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
@@ -32,6 +39,18 @@ export const authConfigInputSchema = z.object({
       sessionTtlHours: z.number().int().positive().max(24 * 30),
     })
     .optional(),
+  // Omitted by an older client: keep whatever is stored, as for PKI.
+  oidcEnabled: z.boolean().optional(),
+  oidc: z
+    .object({
+      issuer: z.string().max(2048).default(""),
+      clientId: z.string().max(512).default(""),
+      // Empty/omitted secret keeps the stored one, as for Entra.
+      clientSecret: z.string().nullable().optional(),
+      scopes: z.string().max(512).default(""),
+      displayName: z.string().max(OIDC_DISPLAY_NAME_MAX_LENGTH).default(""),
+    })
+    .optional(),
 });
 
 type AuthConfigInput = {
@@ -40,6 +59,31 @@ type AuthConfigInput = {
   entra: { tenantId: string; clientId: string; clientSecret?: string | null };
   pkiEnabled?: boolean;
   pki?: { sessionTtlHours: number };
+  oidcEnabled?: boolean;
+  oidc?: {
+    issuer: string;
+    clientId: string;
+    clientSecret?: string | null;
+    scopes: string;
+    displayName: string;
+  };
+};
+
+const keepStoredWhenBlank = (incoming: string | null | undefined, stored: string): string =>
+  incoming && incoming.length > 0 ? incoming : stored;
+
+const mergeOidcSettings = (
+  incoming: NonNullable<AuthConfigInput["oidc"]> | undefined,
+  stored: OidcSettings,
+): OidcSettings => {
+  if (!incoming) return stored;
+  return {
+    issuer: normaliseOidcIssuer(incoming.issuer),
+    clientId: incoming.clientId.trim(),
+    clientSecret: keepStoredWhenBlank(incoming.clientSecret, stored.clientSecret),
+    scopes: incoming.scopes.trim(),
+    displayName: incoming.displayName.trim() || DEFAULT_OIDC_DISPLAY_NAME,
+  };
 };
 
 /**
@@ -53,13 +97,12 @@ export const mergeAuthConfig = (incoming: AuthConfigInput, stored: AuthConfig): 
   entra: {
     tenantId: incoming.entra.tenantId,
     clientId: incoming.entra.clientId,
-    clientSecret:
-      incoming.entra.clientSecret && incoming.entra.clientSecret.length > 0
-        ? incoming.entra.clientSecret
-        : stored.entra.clientSecret,
+    clientSecret: keepStoredWhenBlank(incoming.entra.clientSecret, stored.entra.clientSecret),
   },
   pkiEnabled: incoming.pkiEnabled ?? stored.pkiEnabled,
   pki: { sessionTtlHours: incoming.pki?.sessionTtlHours ?? stored.pki.sessionTtlHours },
+  oidcEnabled: incoming.oidcEnabled ?? stored.oidcEnabled,
+  oidc: mergeOidcSettings(incoming.oidc, stored.oidc),
   // Carried through untouched: the session policy shares this row but has its
   // own card and its own procedures, so saving auth methods must never rewrite
   // it (ADR-035 §4).
@@ -98,6 +141,11 @@ export const authSettingsProcedures = {
         envConfigured: ctx.container.runtimeConfig.isPkiEnvConfigured(),
       },
       redirectUri: `${ctx.container.env.BETTER_AUTH_URL}/api/auth/callback/microsoft`,
+      oidcEnabled: config.oidcEnabled,
+      oidc: { ...config.oidc, clientSecret: apiKeyState(config.oidc.clientSecret) },
+      oidcRedirectUri: `${ctx.container.env.BETTER_AUTH_URL}/api/auth/callback/${OIDC_PROVIDER_ID}`,
+      // Public URLs, not secrets: shown so the admin knows what will be accepted.
+      oidcAllowedIssuers: ctx.container.oidcAllowedIssuers,
     };
   }),
 
@@ -117,11 +165,24 @@ export const authSettingsProcedures = {
         });
       }
 
-      if (!isAtLeastOneMethodEnabled(merged, envHasTrustedProxies)) {
+      // Checked whenever an issuer is stored, not only when OIDC is on: switching
+      // it on later must not be what lets a disallowed issuer through.
+      if (merged.oidc.issuer.length > 0) {
+        const issuerProblem = oidcIssuerProblem(merged.oidc.issuer, ctx.container.oidcAllowedIssuers);
+        if (issuerProblem) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `OpenID Connect: ${issuerProblem}.` });
+        }
+      }
+
+      const environment = {
+        pkiTrustedProxies: envHasTrustedProxies,
+        oidcAllowedIssuers: ctx.container.oidcAllowedIssuers,
+      };
+      if (!isAtLeastOneMethodEnabled(merged, environment)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message:
-            "At least one usable sign-in method must stay enabled. Certificate sign-in does not count while PKI_TRUSTED_PROXY_IPS is unset.",
+            "At least one usable sign-in method must stay enabled. Certificate sign-in does not count while PKI_TRUSTED_PROXY_IPS is unset, and OpenID Connect does not count until its issuer, client ID and client secret are set.",
         });
       }
       const result = await ctx.container.repos.systemSettings.set(
@@ -130,6 +191,26 @@ export const authSettingsProcedures = {
       );
       if (result.error) throw toTrpcError(result.error);
       ctx.container.runtimeConfig.invalidateAuth();
+      // Who changed sign-in, and where OIDC now trusts identities from: an
+      // issuer an admin repointed must always be traceable. Secrets are never
+      // recorded, only whether they changed.
+      await ctx.container.services.auditLogger.log({
+        actorId: ctx.userId,
+        action: "settings.auth.updated",
+        resourceType: "system_setting",
+        resourceId: AUTH_CONFIG_SETTING_KEY,
+        metadata: {
+          emailPasswordEnabled: merged.emailPasswordEnabled,
+          entraEnabled: merged.entraEnabled,
+          entraTenantId: merged.entra.tenantId,
+          entraSecretChanged: merged.entra.clientSecret !== current.entra.clientSecret,
+          pkiEnabled: merged.pkiEnabled,
+          oidcEnabled: merged.oidcEnabled,
+          oidcIssuer: merged.oidc.issuer,
+          oidcClientId: merged.oidc.clientId,
+          oidcSecretChanged: merged.oidc.clientSecret !== current.oidc.clientSecret,
+        },
+      });
       return { ok: true };
     }),
 
@@ -167,6 +248,8 @@ export const authSettingsProcedures = {
     return {
       emailPassword: config.emailPasswordEnabled,
       entra: config.entraEnabled && isEntraConfigured(config.entra),
+      oidc: isOidcUsable(config, ctx.container.oidcAllowedIssuers),
+      oidcLabel: config.oidc.displayName,
       pki: isPkiUsable(config, ctx.container.runtimeConfig.isPkiEnvConfigured()),
       passwordReset: isSelfServicePasswordResetAvailable(config, emailConfigured),
     };

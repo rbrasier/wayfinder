@@ -1,9 +1,9 @@
-# Bug fix: semver ReDoS and terser sourcemap-leak advisories (v0.41.16)
+# Bug fix: semver ReDoS and terser sourcemap-leak advisories (v0.41.23)
 
 - **Severity**: minor. Both advisories are moderate, so they sit below the
   high/critical audit gate, but they stay open as Dependabot alerts.
 - **Base**: `release/alpha-3`, branch `bugfix/semver-terser-advisories/claude-rbrasier`
-- **Version**: PATCH 0.41.15 → 0.41.16
+- **Version**: PATCH 0.41.22 → 0.41.23
 - **Source**: Dependabot alerts #119 (semver, `pnpm-lock.yaml`) and #113 (terser,
   `deploy/lambda/package-lock.json`). No GitHub issue.
 
@@ -29,7 +29,7 @@ regeneration cannot quietly bring them back. Runtime behaviour does not change.
 
 ## Reproduction
 
-On `release/alpha-3` at 71ddddd: `pnpm audit` reports semver 6.3.1, 7.7.4 and
+On `release/alpha-3` at 71ddddd (and unchanged at 244e711): `pnpm audit` reports semver 6.3.1, 7.7.4 and
 7.8.5 under GHSA-rfgr-cjwv-66j6, and `cd deploy/lambda && npm audit` reports
 terser 5.0.0 - 5.51.2 through `@node-minify/terser` and `@opennextjs/aws`.
 

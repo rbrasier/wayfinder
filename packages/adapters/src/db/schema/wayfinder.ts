@@ -619,21 +619,6 @@ export const app_usage_budgets = pgTable(
   }),
 );
 
-export const admin_system_settings = pgTable(
-  "admin_system_settings",
-  {
-    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-    key: text("key").notNull(),
-    value: text("value").notNull(),
-    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => ({
-    key_unique: unique("admin_system_settings_key_unique").on(t.key),
-  }),
-);
-
-
 // Extraction batch engine (ADR-033 §5, extraction-flows-2). Three tables isolate
 // the whole paradigm: a run aggregate, one row per input file (the unit of
 // work), and one row per output record (the unit of extraction). jsonb over join

@@ -17,6 +17,7 @@ export const ALL_CONNECTIVITY_TARGETS: ConnectivityTarget[] = [
   // badge, so "Test all" covers authentication without inventing noise.
   "auth-email-password",
   "auth-entra",
+  "auth-oidc",
   "auth-pki",
   // Signing services. Unconfigured ones report skipped and show no badge.
   "pdf-converter",

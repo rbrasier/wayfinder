@@ -10,12 +10,21 @@ import { Label } from "@/components/ui/label";
 import { ConnectivityTest, type ConnectivityController } from "@/components/settings/connectivity";
 import { SessionPolicyDialog } from "@/components/settings/session-policy-dialog";
 import { trpc } from "@/trpc/client";
+import { OidcSettingsFields } from "./oidc-settings-fields";
+import {
+  EMPTY_OIDC_FORM,
+  isOidcFormComplete,
+  oidcFormFromConfig,
+  oidcInputFromForm,
+  type OidcForm,
+} from "./oidc-settings-model";
 
 // Named once so the card, the wizard and the E2E spec agree on what an operator
 // is looking at when a probe fails.
 export const AUTH_METHOD_LABELS = {
   emailPassword: "Email + Password",
   entra: "Microsoft Entra ID",
+  oidc: "OpenID Connect",
   pki: "PKI client certificates",
 } as const;
 
@@ -40,6 +49,8 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
   const [tenantId, setTenantId] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
+  const [oidcEnabled, setOidcEnabled] = useState(false);
+  const [oidcForm, setOidcForm] = useState<OidcForm>(EMPTY_OIDC_FORM);
 
   const config = configQuery.data;
   // The environment holds PKI's precondition and the database holds the switch,
@@ -54,12 +65,17 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
     setTenantId(config.entra.tenantId);
     setClientId(config.entra.clientId);
     setClientSecret("");
+    setOidcEnabled(config.oidcEnabled);
+    setOidcForm(oidcFormFromConfig(config.oidc));
   }, [open, config]);
+
+  const oidcSecretStored = config?.oidc.clientSecret === "set";
 
   const handleSave = () => {
     // The server enforces this too — a client-side check only saves a round trip
     // and gives a faster message.
-    if (!emailPasswordEnabled && !entraEnabled && !(pkiEnabled && pkiEnvConfigured)) {
+    const oidcUsable = oidcEnabled && isOidcFormComplete(oidcForm, oidcSecretStored);
+    if (!emailPasswordEnabled && !entraEnabled && !oidcUsable && !(pkiEnabled && pkiEnvConfigured)) {
       toast.error("At least one usable sign-in method must stay enabled");
       return;
     }
@@ -72,6 +88,8 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
         clientId: clientId.trim(),
         clientSecret: clientSecret.length > 0 ? clientSecret : null,
       },
+      oidcEnabled,
+      oidc: oidcInputFromForm(oidcForm),
     });
   };
 
@@ -132,6 +150,24 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
                 </div>
               </>
             )}
+            <div className="flex justify-between" data-testid="auth-summary-oidc">
+              <span className="text-muted-foreground">{AUTH_METHOD_LABELS.oidc}</span>
+              <span className="font-medium">{config.oidcEnabled ? "On" : "Off"}</span>
+            </div>
+            {config.oidcEnabled && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Issuer</span>
+                  <span className="font-mono text-xs">{config.oidc.issuer || "—"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Client secret</span>
+                  <span className="font-mono text-xs">
+                    {config.oidc.clientSecret === "set" ? "•••• set" : "unset"}
+                  </span>
+                </div>
+              </>
+            )}
             <div className="flex justify-between" data-testid="auth-summary-pki">
               <span className="text-muted-foreground">{AUTH_METHOD_LABELS.pki}</span>
               <span className="font-medium">{config.pkiEnabled ? "On" : "Off"}</span>
@@ -156,6 +192,13 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
                     target="auth-entra"
                     controller={connectivity}
                     label={AUTH_METHOD_LABELS.entra}
+                  />
+                )}
+                {config.oidcEnabled && (
+                  <ConnectivityTest
+                    target="auth-oidc"
+                    controller={connectivity}
+                    label={AUTH_METHOD_LABELS.oidc}
                   />
                 )}
                 {config.pkiEnabled && (
@@ -207,6 +250,24 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
                 className="mt-1 h-4 w-4 shrink-0"
                 checked={entraEnabled}
                 onChange={(e) => setEntraEnabled(e.target.checked)}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="auth-oidc">{AUTH_METHOD_LABELS.oidc}</Label>
+                <p className="text-xs text-muted-foreground">
+                  Lets users sign in through any OpenID Connect provider, such as Okta, Keycloak,
+                  Auth0 or Amazon Cognito.
+                </p>
+              </div>
+              <input
+                id="auth-oidc"
+                type="checkbox"
+                className="mt-1 h-4 w-4 shrink-0"
+                checked={oidcEnabled}
+                data-testid="auth-oidc-checkbox"
+                onChange={(e) => setOidcEnabled(e.target.checked)}
               />
             </div>
 
@@ -277,6 +338,16 @@ export function AuthMethodsCard({ connectivity }: { connectivity?: ConnectivityC
                   />
                 </div>
               </>
+            )}
+
+            {oidcEnabled && (
+              <OidcSettingsFields
+                form={oidcForm}
+                onChange={setOidcForm}
+                redirectUri={config?.oidcRedirectUri ?? ""}
+                secretStored={oidcSecretStored}
+                allowedIssuers={config?.oidcAllowedIssuers ?? null}
+              />
             )}
           </DialogBody>
           <DialogFooter>

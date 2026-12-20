@@ -50,7 +50,7 @@ const errorCode = (cause: unknown): string | null => {
   return null;
 };
 
-const sanitizeCause = (cause: unknown): string => {
+export const sanitizeCause = (cause: unknown): string => {
   if ((cause as { name?: unknown } | null)?.name === "TimeoutError") {
     return (cause as Error).message;
   }
