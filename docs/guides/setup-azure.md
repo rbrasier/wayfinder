@@ -256,6 +256,11 @@ full upgrade sequence.
   or set `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`. A stored
   config always wins over the environment. For a sovereign cloud, override
   `ENTRA_AUTHORITY`.
+- **Tracing**: set `OTEL_EXPORTER_OTLP_ENDPOINT` (and `OTEL_EXPORTER_OTLP_HEADERS`
+  if the collector needs a key) on both container apps to send OpenTelemetry
+  traces over OTLP/HTTP, for example to an OpenTelemetry Collector that forwards
+  to Application Insights. What is sent, and what is redacted first, is listed
+  in [`.env.example`](../../.env.example).
 - **Microsoft 365 email** is supported too: `SMTP_TRANSPORT_MODE=oauth2` with the
   `M365_*` variables sends via Exchange Online over XOAUTH2.
 
