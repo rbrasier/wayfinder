@@ -31,12 +31,12 @@ credential to check, and **Settings → General → Authentication** — the one
 those settings can be changed — sits behind the login that no longer works.
 
 **OpenID Connect sign-in works the same way.** The first sign-in through the
-provider set in `OIDC_ISSUER` (Cognito, Keycloak, Okta, Auth0 and the like) also
+OpenID Connect provider (Cognito, Keycloak, Okta, Auth0 and the like) also
 deletes the account's password, so administrators who have moved onto it have
 none left when that provider fails: an expired client secret, a deleted client,
-a changed redirect URL or an unreachable issuer. The recovery below is the same.
-OIDC is configured in the environment, not in Settings, so fix it in `.env`
-and restart.
+a changed redirect URL, an unreachable issuer, or an issuer that a change to
+`OIDC_ALLOWED_ISSUERS` no longer allows. The recovery below is the same; once
+back in, fix the provider under **Settings → General → Authentication**.
 
 ### Symptoms
 

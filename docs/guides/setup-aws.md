@@ -286,10 +286,12 @@ the `SMTP_*` and `M365_*` variables in [`.env.example`](../../.env.example).
 the user pool's app client, enable the authorization code grant with the
 `openid`, `email` and `profile` scopes and a client secret; add
 `${BETTER_AUTH_URL}/api/auth/callback/oidc` as a callback URL and
-`${BETTER_AUTH_URL}/login` as a sign-out URL. Then set
-`OIDC_ISSUER=https://cognito-idp.<region>.amazonaws.com/<user-pool-id>`,
-`OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (store the secret with the others in
-step 5) and restart. Create each person in Wayfinder first: OIDC sign-in never
+`${BETTER_AUTH_URL}/login` as a sign-out URL. Then, signed in as the admin, open
+**Settings → General → Authentication → Edit**, tick **OpenID Connect**, and enter
+the issuer `https://cognito-idp.<region>.amazonaws.com/<user-pool-id>`, the
+client ID and the client secret; the dialog shows the exact redirect URI to
+register. To stop the issuer being changed later from the UI, also set
+`OIDC_ALLOWED_ISSUERS` to that issuer on the `web` service. Create each person in Wayfinder first: OIDC sign-in never
 creates accounts, and links only to an address Cognito reports as verified. The
 first sign-in removes that account's password — see
 [`recovering-admin-access.md`](recovering-admin-access.md).
@@ -333,7 +335,7 @@ first sign-in removes that account's password — see
 | `no pg_hba.conf entry … no encryption` | Add `?sslmode=require` to `DATABASE_URL` |
 | `type "vector" does not exist` | The migration could not create the extension — connect as the RDS master user, or run `CREATE EXTENSION vector;` by hand |
 | Sign-in redirects to `localhost:3000` | `BETTER_AUTH_URL` is unset or still the default — it must be the public origin, with no trailing slash |
-| No "Sign in with SSO" button | The `web` log says why at startup (`OIDC sign-in is off: …`): all three `OIDC_*` values are needed, and the issuer must be https |
+| No "Sign in with SSO" button | The `web` log says why after the settings change (`OpenID Connect sign-in is off: …`): the issuer, client ID and secret are all needed, the issuer must be https, and it must be in `OIDC_ALLOWED_ISSUERS` when that is set |
 | SSO sign-in says the provider has not verified the address | The user's `email_verified` is false in Cognito; verify it there, then sign in again |
 | `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset; set the same value on both services |
 | Scheduled sessions still never fire | The api cannot reach `WEB_BASE_URL` — check egress from the api security group to the ALB |

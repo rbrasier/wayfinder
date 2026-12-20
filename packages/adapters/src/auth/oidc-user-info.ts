@@ -9,7 +9,7 @@ import { asBoolean, asString, decodeClaims } from "./id-token-claims";
  * audience and nonce against the discovery document's JWKS and issuer. Two
  * checks it does not make are made here:
  *
- * - `iss` must be the configured OIDC_ISSUER. Better Auth trusts whatever
+ * - `iss` must be the configured issuer. Better Auth trusts whatever
  *   issuer the discovery document names; OIDC Discovery §4.3 requires the two
  *   to match.
  * - `emailVerified` is true only for an explicit `email_verified` true. Better

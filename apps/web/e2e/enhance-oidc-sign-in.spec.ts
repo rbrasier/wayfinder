@@ -2,16 +2,19 @@
  * enhance-oidc-sign-in.spec.ts
  *
  * OpenID Connect sign-in, end to end against the mock provider on the shared
- * mocks server (mocks/oidc/provider.mjs, :4001/oidc). The e2e workflow sets
- * OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET for the main suite, so the
- * login page offers "Sign in with SSO" throughout. Locally: ./restart.sh
- * --with-mocks prints the three values to add to .env.
+ * mocks server (mocks/oidc/provider.mjs, :4001/oidc). Each test first turns OIDC
+ * on the way an admin does, through the Authentication dialog on
+ * /admin/settings, pointed at the mock provider. It is left on afterwards, so
+ * later specs see a "Sign in with SSO" button on /login. Locally the mock runs
+ * under ./restart.sh --with-mocks.
  *
  * Group 1 of docs/guides/e2e-test-policy.md (auth session lifecycle): the
  * redirect chain through the provider, the callback cookie and the provider
  * logout hop have no representation below the browser.
  *
  * What it proves:
+ *   0. An admin can configure OIDC from the Authentication dialog, with no
+ *      environment variables.
  *   1. A verified address links to the existing account with that address, and
  *      the link retires its password.
  *   2. Signing out of Wayfinder also ends the provider session, then returns to
@@ -23,6 +26,9 @@
 import type { Browser, Page } from '@playwright/test';
 import { test, expect } from './helpers/base';
 import { openAccountMenu } from './helpers/account-menu';
+import { openSettingsSection } from './helpers/settings';
+
+const MOCK_ISSUER = `http://localhost:${process.env.MOCKS_PORT ?? '4001'}/oidc`;
 
 const PASSWORD = 'OidcTest!2345';
 
@@ -65,7 +71,35 @@ const signInWithPassword = async (browser: Browser, email: string): Promise<Page
   return page;
 };
 
+// Idempotent: ticks the method only when it is off, and re-enters the same
+// values, so every test can call it whatever order the workers run in.
+const enableOidcFromAdminSettings = async (page: Page): Promise<void> => {
+  await page.goto('/admin/settings');
+  await openSettingsSection(page, 'General');
+  await expect(page.getByTestId('auth-summary-oidc')).toBeVisible({ timeout: 15000 });
+  await page.getByTestId('auth-methods-edit').click();
+
+  const checkbox = page.getByTestId('auth-oidc-checkbox');
+  await expect(checkbox).toBeVisible({ timeout: 10000 });
+  await checkbox.check();
+  await expect(page.getByTestId('auth-oidc-fields')).toBeVisible();
+  await expect(page.locator('#auth-oidc-redirect')).toHaveValue(/\/api\/auth\/callback\/oidc$/);
+  await page.locator('#auth-oidc-issuer').fill(MOCK_ISSUER);
+  await page.locator('#auth-oidc-client').fill('mock-client');
+  await page.locator('#auth-oidc-secret').fill('mock-secret');
+  await page.locator('#auth-oidc-label').fill('SSO');
+  await page.getByRole('button', { name: /^save$/i }).click();
+
+  await expect(page.getByTestId('auth-oidc-fields')).toBeHidden({ timeout: 10000 });
+  await expect(page.getByTestId('auth-summary-oidc')).toContainText('On');
+};
+
 test.describe('Enhance: OIDC sign-in', () => {
+  // The default page fixture is the signed-in admin.
+  test.beforeEach(async ({ page }) => {
+    await enableOidcFromAdminSettings(page);
+  });
+
   test('a verified address links to its account, retires the password, and signs out at the provider', async ({
     browser,
   }) => {

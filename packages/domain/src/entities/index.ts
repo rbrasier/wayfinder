@@ -82,6 +82,7 @@ export * from "./field-report-pivot";
 export * from "./system-setting";
 export * from "./run-fit";
 export * from "./runtime-config";
+export * from "./oidc-sign-in";
 export * from "./session-policy";
 export * from "./site-banner";
 export * from "./colour-contrast";

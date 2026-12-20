@@ -1,6 +1,7 @@
 import type { ProviderName } from "../ports/language-model";
 import { DEFAULT_SESSION_POLICY, type SessionPolicy } from "./session-policy";
 import { SIGNATURE_CONFIG_SETTING_KEY } from "./signature-config";
+import { createDefaultOidcSettings, isOidcUsable, type OidcSettings } from "./oidc-sign-in";
 
 export type AiPurpose = "chat" | "documentGeneration" | "branching";
 
@@ -255,6 +256,8 @@ export interface AuthConfig {
   // (ADR-042 §1).
   pkiEnabled: boolean;
   pki: PkiSessionConfig;
+  oidcEnabled: boolean;
+  oidc: OidcSettings;
   // Idle/absolute timeouts and the concurrency limit (ADR-035). Rides the auth
   // config so it shares one settings row, one cache entry and one invalidation.
   sessionPolicy: SessionPolicy;
@@ -268,6 +271,8 @@ export const createDefaultAuthConfig = (): AuthConfig => ({
   entra: { tenantId: "", clientId: "", clientSecret: "" },
   pkiEnabled: false,
   pki: { sessionTtlHours: DEFAULT_PKI_SESSION_TTL_HOURS },
+  oidcEnabled: false,
+  oidc: createDefaultOidcSettings(),
   sessionPolicy: { ...DEFAULT_SESSION_POLICY },
 });
 
@@ -294,8 +299,8 @@ export const isSelfServicePasswordResetAvailable = (
 // What the deployment environment contributes to sign-in, outside AuthConfig.
 export interface SignInEnvironment {
   readonly pkiTrustedProxies: boolean;
-  // OIDC sign-in is env-only (no AuthConfig flag), so it counts whenever configured.
-  readonly oidcSignIn: boolean;
+  // OIDC_ALLOWED_ISSUERS; null when the deployment does not restrict the issuer.
+  readonly oidcAllowedIssuers: readonly string[] | null;
 }
 
 // Guards the lockout invariant: an admin must never disable every method.
@@ -308,7 +313,7 @@ export const isAtLeastOneMethodEnabled = (
 ): boolean =>
   config.emailPasswordEnabled ||
   config.entraEnabled ||
-  environment.oidcSignIn ||
+  isOidcUsable(config, environment.oidcAllowedIssuers) ||
   isPkiUsable(config, environment.pkiTrustedProxies);
 
 // Where the approver directory gets the Microsoft Entra app registration it

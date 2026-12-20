@@ -596,6 +596,36 @@ describe("RuntimeConfigStore — getAuthConfig", () => {
     });
   });
 
+  // Rows saved before OIDC existed carry neither key.
+  it("reads OIDC as off, with blank settings, from a row saved before it existed", async () => {
+    const stored = JSON.stringify({ emailPasswordEnabled: true, entraEnabled: false });
+    const store = new RuntimeConfigStore(makeRepo(stored), makeEnv());
+
+    const config = await store.getAuthConfig();
+
+    expect(config.oidcEnabled).toBe(false);
+    expect(config.oidc).toEqual({ issuer: "", clientId: "", clientSecret: "", scopes: "", displayName: "SSO" });
+  });
+
+  it("reads the stored OIDC settings", async () => {
+    const oidc = {
+      issuer: "https://login.example.com",
+      clientId: "client",
+      clientSecret: "secret",
+      scopes: "groups",
+      displayName: "Okta",
+    };
+    const store = new RuntimeConfigStore(
+      makeRepo(JSON.stringify({ emailPasswordEnabled: true, oidcEnabled: true, oidc })),
+      makeEnv(),
+    );
+
+    const config = await store.getAuthConfig();
+
+    expect(config.oidcEnabled).toBe(true);
+    expect(config.oidc).toEqual(oidc);
+  });
+
   it("caches until invalidated and bumps the auth version on invalidate", async () => {
     const repo = makeRepo(null);
     const store = new RuntimeConfigStore(repo, makeEnv());

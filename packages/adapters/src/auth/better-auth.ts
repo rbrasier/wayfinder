@@ -33,7 +33,8 @@ export interface CreateAuthOptions {
   readonly authMethod: AuthMethod;
   readonly authConfig: AuthMethodsConfig;
   readonly entraAuthority?: string;
-  // Env-only, resolved by oidcProviderFor; null or absent offers no OIDC sign-in.
+  // Resolved from the stored auth config by oidcProviderFor; null or absent
+  // offers no OIDC sign-in.
   readonly oidc?: OidcProviderOptions | null;
   // Shared with the cached session resolver so an eviction takes effect on the
   // evicted device's next request rather than at the end of the cache TTL.

@@ -21,6 +21,7 @@ import {
   type EntraCredentials,
 } from "./runtime-config";
 import { DEFAULT_SESSION_POLICY } from "./session-policy";
+import { createDefaultOidcSettings } from "./oidc-sign-in";
 
 describe("AuthConfig defaults", () => {
   it("enables email/password and disables Entra by default", () => {
@@ -110,6 +111,14 @@ describe("isAtLeastOneMethodEnabled", () => {
   // The lockout guard reads method flags only; the session policy just has to be
   // present for the config to be a whole AuthConfig.
   const sessionPolicy = DEFAULT_SESSION_POLICY;
+  const oidcOff = { oidcEnabled: false, oidc: createDefaultOidcSettings() };
+  const oidcComplete = {
+    issuer: "https://login.example.com",
+    clientId: "client",
+    clientSecret: "secret",
+    scopes: "",
+    displayName: "SSO",
+  };
 
   it("is true when only email/password is enabled", () => {
     const config: AuthConfig = {
@@ -117,10 +126,11 @@ describe("isAtLeastOneMethodEnabled", () => {
       entraEnabled: false,
       entra: blankEntra,
       ...pkiOff,
+      ...oidcOff,
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(true);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcAllowedIssuers: null })).toBe(true);
   });
 
   it("is true when only Entra is enabled", () => {
@@ -129,10 +139,11 @@ describe("isAtLeastOneMethodEnabled", () => {
       entraEnabled: true,
       entra: blankEntra,
       ...pkiOff,
+      ...oidcOff,
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(true);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcAllowedIssuers: null })).toBe(true);
   });
 
   it("is false when both methods are disabled", () => {
@@ -141,10 +152,11 @@ describe("isAtLeastOneMethodEnabled", () => {
       entraEnabled: false,
       entra: blankEntra,
       ...pkiOff,
+      ...oidcOff,
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(false);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcAllowedIssuers: null })).toBe(false);
   });
 
   it("counts PKI as the sole method when its environment gate is satisfied", () => {
@@ -154,10 +166,11 @@ describe("isAtLeastOneMethodEnabled", () => {
       entra: blankEntra,
       pkiEnabled: true,
       pki: { sessionTtlHours: 8 },
+      ...oidcOff,
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: true, oidcSignIn: false })).toBe(true);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: true, oidcAllowedIssuers: null })).toBe(true);
   });
 
   // The lockout this guard exists to prevent: an admin leaves PKI as the only
@@ -169,25 +182,40 @@ describe("isAtLeastOneMethodEnabled", () => {
       entra: blankEntra,
       pkiEnabled: true,
       pki: { sessionTtlHours: 8 },
+      ...oidcOff,
       sessionPolicy,
     };
 
-    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: false })).toBe(false);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcAllowedIssuers: null })).toBe(false);
   });
 
-  // OIDC sign-in is configured in the environment only, so it has no flag on
-  // AuthConfig; a deployment that signs in only through OIDC must still be able
-  // to turn email/password and Entra off.
-  it("counts a configured OIDC sign-in as the sole method", () => {
+  // A deployment that signs in only through OIDC must still be able to turn
+  // email/password and Entra off.
+  it("counts a usable OIDC sign-in as the sole method", () => {
     const config: AuthConfig = {
+      ...createDefaultAuthConfig(),
       emailPasswordEnabled: false,
-      entraEnabled: false,
-      entra: blankEntra,
-      ...pkiOff,
-      sessionPolicy,
+      oidcEnabled: true,
+      oidc: { ...oidcComplete },
     };
 
-    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcSignIn: true })).toBe(true);
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcAllowedIssuers: null })).toBe(true);
+  });
+
+  // An enabled OIDC that can never sign anyone in is the same lockout as an
+  // ungated PKI.
+  it.each([
+    ["missing a secret", { ...oidcComplete, clientSecret: "" }, null],
+    ["outside the allowlist", oidcComplete, ["https://other.example.com"]],
+  ] as const)("does not count OIDC that is %s", (_label, oidc, oidcAllowedIssuers) => {
+    const config: AuthConfig = {
+      ...createDefaultAuthConfig(),
+      emailPasswordEnabled: false,
+      oidcEnabled: true,
+      oidc: { ...oidc },
+    };
+
+    expect(isAtLeastOneMethodEnabled(config, { pkiTrustedProxies: false, oidcAllowedIssuers })).toBe(false);
   });
 });
 

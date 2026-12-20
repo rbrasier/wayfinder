@@ -1,69 +1,62 @@
 import { describe, expect, it } from "vitest";
-import { OIDC_PROVIDER_ID, oidcOAuthConfig, oidcProviderFor } from "../oidc-provider";
+import { createDefaultOidcSettings, type OidcSettings } from "@wayfinder/domain";
+import { OIDC_PROVIDER_ID, oidcOAuthConfig, oidcProviderFor, parseOidcAllowedIssuers } from "../oidc-provider";
 
 const issuer = "https://login.example.com";
-const complete = { issuer, clientId: "client", clientSecret: "secret" };
+const complete: OidcSettings = { ...createDefaultOidcSettings(), issuer, clientId: "client", clientSecret: "secret" };
+const enabled = (oidc: OidcSettings) => ({ oidcEnabled: true, oidc });
 
 describe("oidcProviderFor", () => {
-  it("turns the provider on when issuer, client id and secret are all set", () => {
-    expect(oidcProviderFor(complete)).toEqual({
+  it("turns the provider on when enabled and issuer, client id and secret are all set", () => {
+    expect(oidcProviderFor(enabled(complete), null)).toEqual({
       status: "on",
       provider: { issuer, clientId: "client", clientSecret: "secret", scopes: ["openid", "email", "profile"] },
     });
   });
 
   it("drops a trailing slash from the issuer, which would otherwise fail the iss check", () => {
-    const resolution = oidcProviderFor({ ...complete, issuer: `${issuer}/` });
+    const resolution = oidcProviderFor(enabled({ ...complete, issuer: `${issuer}/` }), null);
 
     expect(resolution.status === "on" && resolution.provider.issuer).toBe(issuer);
   });
 
-  it("is off, with nothing to report, when none of the settings is present", () => {
-    expect(oidcProviderFor({})).toEqual({ status: "off" });
+  it("is off, with nothing to report, when the admin has not switched it on", () => {
+    expect(oidcProviderFor({ oidcEnabled: false, oidc: complete }, null)).toEqual({ status: "off" });
   });
 
-  // A half-filled block is an operator mistake; staying silent hides it.
+  // Enabled but half-filled is an admin mistake; staying silent hides it.
   it.each([
-    { issuer: undefined, clientId: "client", clientSecret: "secret" },
-    { issuer, clientId: undefined, clientSecret: "secret" },
-    { issuer, clientId: "client", clientSecret: undefined },
-    { issuer, clientId: "", clientSecret: "secret" },
-  ])("reports a partial configuration as invalid (fail closed): %o", (settings) => {
-    const resolution = oidcProviderFor(settings);
+    { ...complete, issuer: "" },
+    { ...complete, clientId: "" },
+    { ...complete, clientSecret: "" },
+  ])("reports an enabled, partial configuration as invalid (fail closed): %o", (oidc) => {
+    const resolution = oidcProviderFor(enabled(oidc), null);
 
     expect(resolution.status).toBe("invalid");
-    expect(resolution.status === "invalid" && resolution.reason).toMatch(/OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET/);
+    expect(resolution.status === "invalid" && resolution.reason).toMatch(/issuer, client ID and client secret/);
   });
 
-  // The issuer decides where sign-in tokens come from; plain http would let
-  // anyone on the path mint them.
   it("reports a plain-http issuer on a network host as invalid", () => {
-    const resolution = oidcProviderFor({ ...complete, issuer: "http://login.example.com" });
+    const resolution = oidcProviderFor(enabled({ ...complete, issuer: "http://login.example.com" }), null);
 
-    expect(resolution.status).toBe("invalid");
     expect(resolution.status === "invalid" && resolution.reason).toMatch(/https/);
   });
 
-  // The local and CI mock provider has no TLS; loopback traffic never leaves the host.
-  it.each(["http://localhost:4001/oidc", "http://127.0.0.1:4001/oidc", "http://[::1]:4001/oidc"])(
-    "accepts a plain-http issuer on a loopback host: %s",
-    (loopbackIssuer) => {
-      expect(oidcProviderFor({ ...complete, issuer: loopbackIssuer }).status).toBe("on");
-    },
-  );
+  // A stored issuer the deployment no longer allows must stop signing anyone in.
+  it("reports an issuer outside OIDC_ALLOWED_ISSUERS as invalid", () => {
+    const resolution = oidcProviderFor(enabled(complete), ["https://other.example.com"]);
 
-  it("rejects a host that only starts with localhost", () => {
-    expect(oidcProviderFor({ ...complete, issuer: "http://localhost.example.com" }).status).toBe("invalid");
+    expect(resolution.status === "invalid" && resolution.reason).toMatch(/allowed issuers/);
   });
 
-  it("reports an issuer that is not a URL as invalid", () => {
-    expect(oidcProviderFor({ ...complete, issuer: "login.example.com" }).status).toBe("invalid");
+  it("turns on for an issuer on the allowlist", () => {
+    expect(oidcProviderFor(enabled(complete), [issuer]).status).toBe("on");
   });
 
-  // OIDC_SCOPES adds to the defaults; replacing them would drop the email claim
+  // Extra scopes add to the defaults; replacing them would drop the email claim
   // that account linking depends on.
   it("adds requested scopes to openid, email and profile without duplicates", () => {
-    const resolution = oidcProviderFor({ ...complete, scopes: "groups, email offline_access" });
+    const resolution = oidcProviderFor(enabled({ ...complete, scopes: "groups, email offline_access" }), null);
 
     expect(resolution.status === "on" && resolution.provider.scopes).toEqual([
       "openid",
@@ -71,6 +64,21 @@ describe("oidcProviderFor", () => {
       "profile",
       "groups",
       "offline_access",
+    ]);
+  });
+});
+
+describe("parseOidcAllowedIssuers", () => {
+  it("is unrestricted (null) when the variable is unset or blank", () => {
+    expect(parseOidcAllowedIssuers(undefined)).toBeNull();
+    expect(parseOidcAllowedIssuers(" , ")).toBeNull();
+  });
+
+  it("splits on commas and whitespace, normalising each issuer", () => {
+    expect(parseOidcAllowedIssuers(`${issuer}/, https://b.example.com\nhttps://c.example.com`)).toEqual([
+      issuer,
+      "https://b.example.com",
+      "https://c.example.com",
     ]);
   });
 });
