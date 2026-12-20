@@ -45,6 +45,9 @@ class FakeChunkRepo implements IDocumentChunkRepository {
   async countDocumentsEmbeddedWithOtherModel(_modelKey: string): Promise<Result<number>> {
     return ok(0);
   }
+  async countActiveChunksByFlow(_flowId: string) {
+    return ok([]);
+  }
   async labelUnlabelledEmbeddings(_modelKey: string): Promise<Result<void>> {
     return ok(undefined);
   }

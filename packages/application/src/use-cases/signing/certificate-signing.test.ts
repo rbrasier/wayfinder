@@ -342,3 +342,67 @@ describe("CompleteCertificateSigning — credential leg", () => {
     expect(replay.error?.code).toBe("FORBIDDEN");
   });
 });
+
+// Proceed returns before the step's document is generated, and the signing step
+// picks the newest message that already has a document — during a regeneration,
+// the previous version. A certificate signature must not land on that.
+describe("Certificate signing — subject document not ready", () => {
+  const regenerating = (context: Awaited<ReturnType<typeof seed>>, documentStatus: "pending" | "failed") =>
+    context.messages.create({
+      sessionId: "session-1",
+      role: "assistant",
+      content: "Regenerated",
+      stepNodeId: "node-draft",
+      documentStatus,
+    });
+
+  it("will not start while the step's document is still being generated", async () => {
+    const context = await seed();
+    await regenerating(context, "pending");
+
+    const result = await new StartCertificateSigning(context.deps).execute({
+      approvalId: context.approvalId,
+      userId: "manager-1",
+      impersonatorId: null,
+      comment: null,
+      redirectUri: REDIRECT,
+    });
+
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(result.error?.message).toMatch(/still being generated/i);
+    expect(context.approvals.rows.get(context.approvalId)!.digitalSignature).toBeFalsy();
+  });
+
+  it("will not start when the step's latest document failed to generate", async () => {
+    const context = await seed();
+    await regenerating(context, "failed");
+
+    const result = await new StartCertificateSigning(context.deps).execute({
+      approvalId: context.approvalId,
+      userId: "manager-1",
+      impersonatorId: null,
+      comment: null,
+      redirectUri: REDIRECT,
+    });
+
+    expect(result.error?.message).toMatch(/could not be generated/i);
+  });
+
+  it("does not freeze the previous version when a regeneration began after signing started", async () => {
+    const context = await seed();
+    const state = await startAndReturnState(context);
+    await regenerating(context, "pending");
+
+    const result = await new CompleteCertificateSigning(context.deps).execute({
+      state,
+      code: "service-code",
+      userId: "manager-1",
+      impersonatorId: null,
+      redirectUri: REDIRECT,
+    });
+
+    expect(result.data).toMatchObject({ outcome: "rejected" });
+    expect(context.messages.rows[0]!.document!.pdf).toBeUndefined();
+    expect(context.decisions).toEqual([]);
+  });
+});

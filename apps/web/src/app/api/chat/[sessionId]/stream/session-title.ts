@@ -55,6 +55,8 @@ export async function generateTitle(
       "Generate a concise title (max 80 characters) for a workflow session based on the user's first message. Return only the title, no quotes or punctuation.",
     prompt: firstUserMessage,
     maxTokens: 30,
+    // Thirty tokens leave no room for reasoning before the title itself.
+    reasoning: "off",
   });
   const generated = result.error ? "" : result.data.text.trim().slice(0, 80);
   const title = generated || firstUserMessage.slice(0, 80);
