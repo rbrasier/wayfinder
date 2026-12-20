@@ -207,6 +207,8 @@ const storedAuth = {
   entra: { tenantId: "stored-tenant", clientId: "stored-client", clientSecret: "stored-secret" },
   pkiEnabled: true,
   pki: { sessionTtlHours: 12 },
+  oidcEnabled: false,
+  oidc: { issuer: "", clientId: "", clientSecret: "", scopes: "", displayName: "SSO" },
   sessionPolicy: {
     idleTimeoutMinutes: 30,
     absoluteTimeoutMinutes: 480,

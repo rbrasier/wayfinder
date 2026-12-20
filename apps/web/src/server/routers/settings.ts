@@ -692,7 +692,7 @@ export const settingsRouter = router({
       auth: {
         configured: isAtLeastOneMethodEnabled(auth, {
           pkiTrustedProxies: ctx.container.runtimeConfig.isPkiEnvConfigured(),
-          oidcSignIn: ctx.container.oidcSignIn.enabled,
+          oidcAllowedIssuers: ctx.container.oidcAllowedIssuers,
         }),
         // Which methods the wizard must gate on: only enabled ones are tested
         // (ADR-042 §5), so turning one off is the escape hatch when its probe

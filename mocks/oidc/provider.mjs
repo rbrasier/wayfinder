@@ -12,8 +12,8 @@
 //   POST /oidc/token                             → id_token for the code (PKCE checked)
 //   GET  /oidc/logout                            → end session, back to post_logout_redirect_uri
 //
-// Point the app at it with OIDC_ISSUER=http://localhost:4001/oidc and any client
-// id and secret. Never wire this to anything real.
+// Point the app at it from the Authentication dialog: issuer
+// http://localhost:4001/oidc and any client id and secret. Never wire this to anything real.
 
 import { createHash, createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 

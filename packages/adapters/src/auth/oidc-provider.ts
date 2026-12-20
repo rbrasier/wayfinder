@@ -1,4 +1,10 @@
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
+import {
+  isOidcConfigured,
+  normaliseOidcIssuer,
+  oidcIssuerProblem,
+  type AuthConfig,
+} from "@wayfinder/domain";
 import { oidcUserInfoFromIdToken } from "./oidc-user-info";
 
 export const OIDC_PROVIDER_ID = "oidc";
@@ -10,14 +16,6 @@ export interface OidcProviderOptions {
   readonly scopes: readonly string[];
 }
 
-export interface OidcSettings {
-  readonly issuer?: string | undefined;
-  readonly clientId?: string | undefined;
-  readonly clientSecret?: string | undefined;
-  // Space or comma separated, added to the defaults.
-  readonly scopes?: string | undefined;
-}
-
 export type OidcResolution =
   | { readonly status: "off" }
   | { readonly status: "invalid"; readonly reason: string }
@@ -25,50 +23,43 @@ export type OidcResolution =
 
 const DEFAULT_SCOPES = ["openid", "email", "profile"] as const;
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-// https everywhere, except plain http on a loopback host for the local and CI
-// mock provider: that traffic never leaves the machine.
-const issuerProblem = (issuer: string): string | null => {
-  let parsed: URL;
-  try {
-    parsed = new URL(issuer);
-  } catch {
-    return "OIDC_ISSUER is not a URL";
-  }
-  if (parsed.protocol === "https:") return null;
-  if (parsed.protocol === "http:" && LOOPBACK_HOSTS.has(parsed.hostname)) return null;
-  return "OIDC_ISSUER must be an https URL";
+/**
+ * OIDC_ALLOWED_ISSUERS, split on commas or whitespace. Null when unset or blank:
+ * the deployment does not restrict which issuer an admin may configure.
+ */
+export const parseOidcAllowedIssuers = (raw: string | undefined): readonly string[] | null => {
+  const issuers = (raw ?? "")
+    .split(/[\s,]+/)
+    .map(normaliseOidcIssuer)
+    .filter((issuer) => issuer.length > 0);
+  return issuers.length > 0 ? issuers : null;
 };
 
 /**
- * Resolves OIDC sign-in from the environment. Fails closed: a partial setting
- * or an unsafe issuer turns it off, and says why so the caller can log it.
- *
- * Env-only by design, like ENTRA_AUTHORITY: sign-in links accounts by email,
- * so whoever can repoint the issuer can sign in as anyone. That must take a
- * deployment change, not an admin setting.
+ * Resolves OIDC sign-in from the stored auth config. Fails closed: an enabled
+ * but partial setting, an unsafe issuer, or one the deployment does not allow
+ * turns it off, and says why so the caller can log it.
  */
-export const oidcProviderFor = (settings: OidcSettings): OidcResolution => {
-  const { issuer, clientId, clientSecret } = settings;
-  if (!issuer && !clientId && !clientSecret) return { status: "off" };
-  if (!issuer || !clientId || !clientSecret) {
-    return {
-      status: "invalid",
-      reason: "OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET must all be set",
-    };
+export const oidcProviderFor = (
+  authConfig: Pick<AuthConfig, "oidcEnabled" | "oidc">,
+  allowedIssuers: readonly string[] | null,
+): OidcResolution => {
+  if (!authConfig.oidcEnabled) return { status: "off" };
+  const { oidc } = authConfig;
+  if (!isOidcConfigured(oidc)) {
+    return { status: "invalid", reason: "the issuer, client ID and client secret must all be set" };
   }
 
-  const problem = issuerProblem(issuer);
+  const problem = oidcIssuerProblem(oidc.issuer, allowedIssuers);
   if (problem) return { status: "invalid", reason: problem };
 
-  const requested = (settings.scopes ?? "").split(/[\s,]+/).filter((scope) => scope.length > 0);
+  const requested = oidc.scopes.split(/[\s,]+/).filter((scope) => scope.length > 0);
   return {
     status: "on",
     provider: {
-      issuer: issuer.replace(/\/$/, ""),
-      clientId,
-      clientSecret,
+      issuer: normaliseOidcIssuer(oidc.issuer),
+      clientId: oidc.clientId,
+      clientSecret: oidc.clientSecret,
       scopes: [...new Set([...DEFAULT_SCOPES, ...requested])],
     },
   };

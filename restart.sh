@@ -284,12 +284,12 @@ if [ "$WITH_MOCKS" -eq 1 ]; then
     Client secret  mock-secret
 
   mock OIDC provider at http://localhost:$MOCKS_PORT/oidc
-  OIDC sign-in is env-only and nothing is exported (any OIDC_* set here would
-  switch it on for every mocked install). To use it, add these to .env and
-  restart; sign in as any address, ticking "not verified" to test a refusal:
-    OIDC_ISSUER=http://localhost:$MOCKS_PORT/oidc
-    OIDC_CLIENT_ID=mock-client
-    OIDC_CLIENT_SECRET=mock-secret
+  To use it, tick OpenID Connect at /admin/settings -> Authentication -> Edit
+  and paste these; sign in as any address, ticking "not verified" to test a
+  refusal:
+    Issuer URL     http://localhost:$MOCKS_PORT/oidc
+    Client ID      mock-client
+    Client secret  mock-secret
 
   mock lookup sources at http://localhost:$MOCKS_PORT/lookup/...
   Three value sets for external-sourced template fields, registered at
