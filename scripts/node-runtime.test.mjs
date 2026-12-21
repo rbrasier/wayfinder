@@ -17,8 +17,14 @@ const OLDEST_SUPPORTED_MAJOR = 22;
 const majorsIn = (text, pattern) => [...text.matchAll(pattern)].map((match) => Number(match[1]));
 
 const imageMajors = majorsIn(readRepositoryFile("Dockerfile"), /^FROM node:(\d+)/gm);
-const bundleMajors = majorsIn(readRepositoryFile("apps/api/esbuild.config.mjs"), /target: "node(\d+)"/g);
-const engineMajors = majorsIn(JSON.parse(readRepositoryFile("package.json")).engines.node, /^>=(\d+)/g);
+const bundleMajors = majorsIn(
+  readRepositoryFile("apps/api/esbuild.config.mjs"),
+  /target: "node(\d+)"/g,
+);
+const engineMajors = majorsIn(
+  JSON.parse(readRepositoryFile("package.json")).engines.node,
+  /^>=(\d+)/g,
+);
 const lambdaMajors = majorsIn(
   readRepositoryFile("deploy/lambda/infra/wayfinder-lambda-stack.ts"),
   /(?:NODEJS_|target: "node)(\d+)/g,
@@ -47,20 +53,27 @@ describe("Node runtime", () => {
       ...workflowPins.map((pin) => pin.major),
     ];
 
-    assert.deepEqual(pins.filter((major) => !(major >= OLDEST_SUPPORTED_MAJOR)), []);
+    assert.deepEqual(
+      pins.filter((major) => !(major >= OLDEST_SUPPORTED_MAJOR)),
+      [],
+    );
   });
 
   it("bundles and tests on the Node the image ships", () => {
     assert.equal(imageMajors.length, 1);
     assert.deepEqual(bundleMajors, imageMajors);
 
-    const mismatched = workflowPins.filter((pin) => pin.job !== LAMBDA_JOB && pin.major !== imageMajors[0]);
+    const mismatched = workflowPins.filter(
+      (pin) => pin.job !== LAMBDA_JOB && pin.major !== imageMajors[0],
+    );
     assert.ok(workflowPins.length > 0);
     assert.deepEqual(mismatched, []);
   });
 
   it("tests the Lambda target on the Node its functions deploy on", () => {
-    const lambdaJobMajors = workflowPins.filter((pin) => pin.job === LAMBDA_JOB).map((pin) => pin.major);
+    const lambdaJobMajors = workflowPins
+      .filter((pin) => pin.job === LAMBDA_JOB)
+      .map((pin) => pin.major);
 
     assert.equal(lambdaJobMajors.length, 1);
     assert.deepEqual([...new Set(lambdaMajors)], lambdaJobMajors);
