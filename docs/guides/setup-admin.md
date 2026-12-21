@@ -11,7 +11,7 @@ run `./validate.sh`. For getting Wayfinder running to work on a feature, see
 
 | Tool | Version | Install |
 |---|---|---|
-| Node.js | ≥ 20 | [nodejs.org](https://nodejs.org) or `nvm install 20` |
+| Node.js | ≥ 22 (24 recommended) | [nodejs.org](https://nodejs.org) or `nvm install 24` |
 | pnpm | ≥ 9 | `npm install -g pnpm@9` |
 | Docker & Docker Compose | any recent | [docker.com](https://www.docker.com/get-started) |
 | Git | any recent | pre-installed on most systems |

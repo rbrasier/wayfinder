@@ -278,6 +278,16 @@ else
   fail "e2e Playwright too old for the CI runner — run 'node --test scripts/e2e-playwright-platform.test.mjs'"
 fi
 
+# ── 11g. supported Node runtime ──────────────────────────────────────────────
+# The image, the workflows and the API bundle each pin Node, and Dependabot
+# ignores its majors, so an end-of-life or half-moved version fails here.
+section "11g. supported Node runtime"
+if node --test scripts/node-runtime.test.mjs > /dev/null 2>&1; then
+  pass "every Node pin is supported and matches what it deploys on"
+else
+  fail "a Node pin is end-of-life or out of step — run 'node --test scripts/node-runtime.test.mjs'"
+fi
+
 # ── 12. test files exist in domain and application ────────────────────────────
 section "12. domain and application packages have tests"
 DOMAIN_TESTS=$(find packages/domain/src -name "*.test.ts" 2>/dev/null | wc -l | tr -d ' ')
