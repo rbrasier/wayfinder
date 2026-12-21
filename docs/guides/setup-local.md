@@ -4,7 +4,7 @@ This guide walks you through running Wayfinder on your local machine without Doc
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22+ (24 recommended)
 - pnpm 9+
 - PostgreSQL 16 with pgvector extension (local or cloud)
 - Object storage — SeaweedFS (via `docker compose` or a local binary), or a cloud-hosted S3-compatible store (Backblaze B2, AWS S3)

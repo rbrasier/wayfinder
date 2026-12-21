@@ -65,7 +65,7 @@ cannot be fixed, and the condition that removes it**.
 ## The image gate and the base image
 
 The runtime stage of the `Dockerfile` runs `apt-get upgrade` and removes the npm
-CLI that ships in `node:20-bookworm-slim`. The upstream image lags Debian's
+CLI that ships in `node:24-bookworm-slim`. The upstream image lags Debian's
 security fixes, and nothing in Wayfinder runs npm (the entrypoint uses pnpm). CI
 passes the date as the `SECURITY_REFRESH` build arg, so that layer is rebuilt at
 least once a day and a cached upgrade never outlives Debian's next fix. The
