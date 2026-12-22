@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canAccessSettingKey, type AdminViewer } from "@/lib/admin-areas";
+import { readRegistrationEnabled } from "@/lib/container-auth";
 import {
   AI_CONFIG_SETTING_KEY,
   CONNECTIVITY_TARGETS,
@@ -375,11 +376,9 @@ export const settingsRouter = router({
   // Public so the /register page can check whether to render the form
   // without forcing the visitor to authenticate first.
   registrationEnabled: publicProcedure.query(async ({ ctx }) => {
-    const result = await ctx.container.repos.systemSettings.get(
-      REGISTRATION_ENABLED_SETTING_KEY,
-    );
+    const result = await readRegistrationEnabled(ctx.container.repos.systemSettings);
     if (result.error) throw toTrpcError(result.error);
-    return { enabled: result.data?.value !== "false" };
+    return { enabled: result.data };
   }),
 
   setRegistrationEnabled: adminProcedure

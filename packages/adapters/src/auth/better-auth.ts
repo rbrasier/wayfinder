@@ -1,8 +1,13 @@
 import { betterAuth } from "better-auth";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { MicrosoftEntraIDProfile } from "better-auth/social-providers";
-import { isEntraConfigured, type AuthConfig as AuthMethodsConfig } from "@wayfinder/domain";
+import {
+  isEntraConfigured,
+  type AuthConfig as AuthMethodsConfig,
+  type Result,
+} from "@wayfinder/domain";
 import type { Database } from "../db/client";
 import { core_accounts, core_sessions, core_users, core_verification_tokens } from "../db/schema/core";
 import { oidcOAuthConfig, type OidcProviderOptions } from "./oidc-provider";
@@ -46,6 +51,10 @@ export interface CreateAuthOptions {
   // no transport is configured, and the sign-in screen hides the entry point on
   // the same live check, so an unconfigured install still offers nothing.
   readonly sendPasswordResetEmail?: (request: PasswordResetEmailRequest) => Promise<void>;
+  // Read per sign-up rather than captured here: this instance is rebuilt only on
+  // auth-config changes, and turning registration off has to apply at once.
+  // Absent leaves sign-up ungated, for processes that serve no auth requests.
+  readonly isRegistrationEnabled?: () => Promise<Result<boolean>>;
 }
 
 // One hour. Long enough to survive a mail queue and a distracted user, short
@@ -105,6 +114,31 @@ export interface AuthRuntimeContext {
     hash: (password: string) => Promise<string>;
   };
 }
+
+const EMAIL_SIGN_UP_PATH = "/sign-up/email";
+
+// Better Auth's own contract is to throw from a hook; it turns the APIError into
+// the HTTP response, so nothing escapes the handler.
+const registrationGate = (isRegistrationEnabled: () => Promise<Result<boolean>>) =>
+  createAuthMiddleware(async (context) => {
+    if (context.path !== EMAIL_SIGN_UP_PATH) return;
+    // No request means the server called the API itself, which is how first-run
+    // setup creates the administrator.
+    if (!context.request) return;
+
+    const enabled = await isRegistrationEnabled();
+    if (enabled.error) {
+      throw new APIError("SERVICE_UNAVAILABLE", {
+        code: "REGISTRATION_UNAVAILABLE",
+        message: "Registration is temporarily unavailable. Please try again.",
+      });
+    }
+    if (enabled.data) return;
+    throw new APIError("FORBIDDEN", {
+      code: "REGISTRATION_DISABLED",
+      message: "New account registration is currently disabled.",
+    });
+  });
 
 /**
  * Constructs a Better Auth instance backed by Drizzle.
@@ -225,6 +259,9 @@ export const createAuth = (db: Database, config: CreateAuthOptions): Auth => {
           }
         : {}),
     },
+    ...(config.isRegistrationEnabled
+      ? { hooks: { before: registrationGate(config.isRegistrationEnabled) } }
+      : {}),
     databaseHooks: {
       account: {
         create: {

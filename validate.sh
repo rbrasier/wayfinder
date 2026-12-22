@@ -546,11 +546,11 @@ echo
 # invalidates five deployment guides at once, and nobody finds out until an
 # operator hits a startup crash the docs never mentioned. Delegated to a script
 # so the parsing lives somewhere it can be read and fixed.
-section "25. deployment guides document every required environment variable"
+section "25. deployment guides document required variables and the migrate command"
 if GUIDE_ENV_OUTPUT=$(node scripts/check-guide-env-coverage.mjs 2>&1); then
   pass "$GUIDE_ENV_OUTPUT"
 else
-  fail "deployment guides are out of step with the environment schemas:"
+  fail "deployment guides are out of step with what the app needs:"
   echo "$GUIDE_ENV_OUTPUT" | sed 's/^/  /'
 fi
 

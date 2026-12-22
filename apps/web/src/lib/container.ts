@@ -555,6 +555,7 @@ const build = () => {
   const { getAuth, passwordResetter, sendPasswordResetEmail } = buildAuthRuntime({
     db,
     runtimeConfig,
+    systemSettings,
     emailSender,
     authMethod,
     secret: env.BETTER_AUTH_SECRET,
