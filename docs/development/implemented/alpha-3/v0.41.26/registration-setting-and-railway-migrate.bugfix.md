@@ -44,12 +44,15 @@ following it gave an app on an empty database.
   as the `web` service's pre-deploy command. These are the commands the test
   deployment ran with.
 
-## Dependency update
+## Dependency updates
 
 `better-auth` moves from 1.7.14 to 1.7.31 for GHSA-q747-mqgr-4gh7 (high, fixed in
 1.7.16), published on 22 December 2026. It concerns the phone number plugin, which
 Wayfinder does not use, but it fails the audit gate for every pull request on this
 line, so the fix is taken here rather than waived.
+
+`axios` in the e2e package (a development dependency of `wait-on`) gets a floor of
+1.21.0 for GHSA-6746-99mh-37fc, which fails the OSV gate in the same way.
 
 ## Database & migrations
 
