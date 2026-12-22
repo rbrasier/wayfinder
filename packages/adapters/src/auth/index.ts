@@ -4,6 +4,8 @@ export * from "./admin-recovery";
 export * from "./password-resetter";
 export * from "./better-auth";
 export * from "./oidc-provider";
+export * from "./session-invite";
+export * from "./sso-claim-reader";
 export * from "./credential-accounts";
 export * from "./pki-cert-adapter";
 export * from "./seed-admin";

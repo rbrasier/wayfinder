@@ -76,7 +76,7 @@ export function WelcomeTourGate() {
       {busy.busy && <BusyOverlay label={busyLabel} />}
       {show && (
         <WelcomeTourDialog
-          publishedFlows={publishedFlowsQuery.data ?? []}
+          publishedFlows={permissions.has("chat:create") ? publishedFlowsQuery.data ?? [] : []}
           canCreateFlows={permissions.has("workflow:create_own")}
           isStartingChat={createSessionMutation.isPending}
           onStartChat={(flowId) =>

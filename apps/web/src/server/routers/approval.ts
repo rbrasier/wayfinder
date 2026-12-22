@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ApprovalNodeConfig, ApproverSource } from "@wayfinder/domain";
 import type { Container } from "@/lib/container";
 import { continueRunAtNode } from "@/lib/automation/unattended-runs";
-import { authenticatedProcedure, router } from "../trpc";
+import { authenticatedProcedure, canOversee, router } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 import { signingCallbackUrl } from "@/lib/signing-callback";
 
@@ -72,6 +72,14 @@ export const approvalRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const authorised = await ctx.container.useCases.authoriseApprovalRequest.forSession({
+        sessionId: input.sessionId,
+        flowId: input.flowId,
+        userId: ctx.userId,
+        canOverride: canOversee(ctx),
+      });
+      if (authorised.error) throw toTrpcError(authorised.error);
+
       const result = await ctx.container.useCases.suggestApprover.execute({
         sessionId: input.sessionId,
         flowId: input.flowId,
@@ -100,6 +108,13 @@ export const approvalRouter = router({
   forNode: authenticatedProcedure
     .input(z.object({ sessionId: z.string().guid(), nodeId: z.string().guid() }))
     .query(async ({ ctx, input }) => {
+      const authorised = await ctx.container.useCases.authoriseApprovalRequest.forSession({
+        sessionId: input.sessionId,
+        userId: ctx.userId,
+        canOverride: canOversee(ctx),
+      });
+      if (authorised.error) throw toTrpcError(authorised.error);
+
       const result = await ctx.container.useCases.loadPendingApproval.execute(input);
       if (result.error) throw toTrpcError(result.error);
       return result.data;
@@ -119,6 +134,13 @@ export const approvalRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const authorised = await ctx.container.useCases.authoriseApprovalRequest.forApproval({
+        approvalId: input.approvalId,
+        userId: ctx.userId,
+        canOverride: canOversee(ctx),
+      });
+      if (authorised.error) throw toTrpcError(authorised.error);
+
       const result = await ctx.container.useCases.confirmAndSend.execute({
         approvalId: input.approvalId,
         approverUserId: input.approverUserId ?? null,

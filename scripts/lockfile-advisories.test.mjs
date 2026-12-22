@@ -28,6 +28,7 @@ const advisoryFloors = [
   { advisory: "GHSA-rfgr-cjwv-66j6", packageName: "semver", from: "6.0.0", fixed: "6.3.2" },
   { advisory: "GHSA-rfgr-cjwv-66j6", packageName: "semver", from: "7.0.0", fixed: "7.8.6" },
   { advisory: "GHSA-6jpm-p5cq-9q44", packageName: "terser", from: "5.0.0", fixed: "5.51.3" },
+  { advisory: "GHSA-q747-mqgr-4gh7", packageName: "better-auth", from: "0.4.12", fixed: "1.7.16" },
 ];
 
 const vulnerableVersions = (resolved) =>

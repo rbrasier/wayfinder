@@ -21,7 +21,8 @@ interface ChatActionsMenuProps {
   sessionId: string;
   sessionTitle: string | null;
   shareUrl: string;
-  collaborateUrl: string;
+  // Null for anyone who may not invite others, which hides Collaborate.
+  collaborateUrl: string | null;
   onRename: (title: string) => void;
   onClose: () => void;
   // Opens the rewind picker. Absent when the chat has passed no fork, which is
@@ -65,8 +66,9 @@ export function ChatActionsMenu({
   };
 
   const handleCollaborate = async () => {
+    if (!collaborateUrl) return;
     await navigator.clipboard.writeText(collaborateUrl);
-    toast.success("Link copied, share it with a colleague to collaborate in this chat session");
+    toast.success("Link copied, share it with a colleague to collaborate in this chat. It works for 7 days");
     setMenuOpen(false);
   };
 
@@ -153,7 +155,7 @@ export function ChatActionsMenu({
             >
               Share
             </button>
-            {!isReadOnly && (
+            {!isReadOnly && collaborateUrl && (
               <button
                 type="button"
                 className="w-full px-3 py-2 text-left text-[13px] text-[#1c1b19] hover:bg-[#f5f3ee]"

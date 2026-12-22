@@ -50,7 +50,7 @@ export const authorizeSessionAccess = async (
     userId,
     isAdmin: canOverride,
     isApprover,
-    allowAutoEnrol: true,
+    hasInvite: false,
   });
   if (accessResult.error) return { authorized: false, status: 403 };
   if (options.requireSend && !accessResult.data.canSend) {
