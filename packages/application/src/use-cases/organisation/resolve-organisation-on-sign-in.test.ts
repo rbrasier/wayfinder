@@ -45,8 +45,20 @@ class FakeUsers {
 }
 
 class FakeOrganisations {
+  constructor(readonly rows: Array<typeof ORG> = [ORG]) {}
   async findById(id: string): Promise<Result<typeof ORG | null>> {
-    return ok(id === ORG.id ? ORG : null);
+    return ok(this.rows.find((row) => row.id === id) ?? null);
+  }
+  async findBySlug(slug: string): Promise<Result<typeof ORG | null>> {
+    return ok(this.rows.find((row) => row.slug === slug) ?? null);
+  }
+  async list(): Promise<Result<Array<typeof ORG>>> {
+    return ok(this.rows);
+  }
+  async create(input: { name: string; slug: string }): Promise<Result<typeof ORG>> {
+    const created = { ...ORG, id: `org-${input.slug}`, name: input.name, slug: input.slug };
+    this.rows.push(created);
+    return ok(created);
   }
 }
 
@@ -68,14 +80,21 @@ class FakeSettings implements Partial<ISystemSettingsRepository> {
   }
 }
 
-const build = (user: User, config: OrganisationResolution | null, enabled = true) => {
+const build = (
+  user: User,
+  config: OrganisationResolution | null,
+  enabled = true,
+  claims: Record<string, string> = {},
+  organisations = new FakeOrganisations([ORG]),
+) => {
   const users = new FakeUsers(user);
   const useCase = new ResolveOrganisationOnSignIn(
     users as never,
-    new FakeOrganisations() as never,
+    organisations as never,
     new FakeSettings(config, enabled) as never,
+    { readClaim: async (_userId: string, claimName: string) => ok(claims[claimName] ?? null) },
   );
-  return { users, useCase };
+  return { users, organisations, useCase };
 };
 
 describe("ResolveOrganisationOnSignIn", () => {
@@ -145,12 +164,47 @@ describe("ResolveOrganisationOnSignIn", () => {
     expect(users.updates).toEqual([]);
   });
 
-  it("does nothing (no claim available post-hoc) under sso_claim", async () => {
-    const { useCase } = build(makeUser(), {
-      strategy: "sso_claim",
-      ssoClaim: { claimName: "org" },
+  describe("sso_claim", () => {
+    const config: OrganisationResolution = { strategy: "sso_claim", ssoClaim: { claimName: "org" } };
+
+    it("assigns the organisation the claim names, ignoring case", async () => {
+      const { users, organisations, useCase } = build(makeUser(), config, true, { org: "hr" });
+      expect((await useCase.execute("user-1")).data).toEqual({ status: "resolved" });
+      expect(users.updates).toEqual([{ id: "user-1", organisationId: "org-hr" }]);
+      expect(organisations.rows).toHaveLength(1);
     });
-    const result = await useCase.execute("user-1");
-    expect(result.data).toEqual({ status: "none" });
+
+    it("creates the organisation when the claim value is new", async () => {
+      const { users, organisations, useCase } = build(makeUser(), config, true, { org: "Finance" });
+      expect((await useCase.execute("user-1")).data).toEqual({ status: "resolved" });
+      expect(organisations.rows.map((row) => row.name)).toEqual(["HR", "Finance"]);
+      expect(users.updates).toEqual([{ id: "user-1", organisationId: "org-finance" }]);
+    });
+
+    it("keeps names apart when only their slugs match", async () => {
+      const existing = { ...ORG, id: "org-a-b", name: "A & B", slug: "a-b" };
+      const { users, useCase } = build(makeUser(), config, true, { org: "A B" }, new FakeOrganisations([existing]));
+      await useCase.execute("user-1");
+      expect(users.updates).toEqual([{ id: "user-1", organisationId: "org-a-b-2" }]);
+    });
+
+    it("assigns nobody when two organisations share the claimed name", async () => {
+      const twin = { ...ORG, id: "org-hr-2", slug: "hr-2" };
+      const { users, useCase } = build(makeUser(), config, true, { org: "HR" }, new FakeOrganisations([ORG, twin]));
+      expect((await useCase.execute("user-1")).data).toEqual({ status: "none" });
+      expect(users.updates).toEqual([]);
+    });
+
+    it("leaves the user unaffiliated when the claim is absent", async () => {
+      const { users, useCase } = build(makeUser(), config);
+      expect((await useCase.execute("user-1")).data).toEqual({ status: "none" });
+      expect(users.updates).toEqual([]);
+    });
+
+    it("never moves a user who already has an organisation", async () => {
+      const { users, useCase } = build(makeUser({ organisationId: "org-hr" }), config, true, { org: "Finance" });
+      await useCase.execute("user-1");
+      expect(users.updates).toEqual([]);
+    });
   });
 });

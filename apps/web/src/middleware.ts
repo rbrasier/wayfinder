@@ -18,8 +18,9 @@ const AUTH_PATHS = new Set(["/login", "/admin/login", "/register", "/admin/regis
 const redirectToLogin = (req: NextRequest, pathname: string): NextResponse => {
   const url = req.nextUrl.clone();
   url.pathname = "/login";
+  url.search = "";
   if (!AUTH_PATHS.has(pathname)) {
-    url.searchParams.set("redirect", pathname);
+    url.searchParams.set("redirect", `${pathname}${req.nextUrl.search}`);
   }
   return NextResponse.redirect(url);
 };

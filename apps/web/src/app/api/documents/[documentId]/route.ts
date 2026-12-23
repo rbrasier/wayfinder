@@ -124,7 +124,7 @@ async function handlePOST(
     userId: principal.userId,
     isAdmin: principal.isAdmin,
     isApprover: false,
-    allowAutoEnrol: true,
+    hasInvite: false,
   });
   if (accessResult.error || !accessResult.data.canSend) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

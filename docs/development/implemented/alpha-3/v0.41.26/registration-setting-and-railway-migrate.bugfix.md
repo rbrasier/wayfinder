@@ -1,8 +1,7 @@
 # Enforce the public registration setting, and document migrations on Railway (v0.41.26)
 
 - **Base**: `release/alpha-3`
-- **Version**: PATCH 0.41.24 → 0.41.26. 0.41.25 is taken by a separate fix in
-  progress on the same line.
+- **Version**: PATCH 0.41.25 → 0.41.26
 - **Source issue**: none. Both were found during a test deployment on Railway.
 
 ## Root cause

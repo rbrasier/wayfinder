@@ -1,3 +1,4 @@
+export * from "./authorise-approval-request";
 export * from "./approver-identity";
 export * from "./suggest-approver";
 export * from "./load-pending-approval";

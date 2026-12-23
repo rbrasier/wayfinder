@@ -15,7 +15,12 @@ import {
   SubmitOrganisationNomination,
   UpdateOrganisation,
 } from "@wayfinder/application";
-import { BetterAuthAdminAccountCreator, type Auth, type Database } from "@wayfinder/adapters";
+import {
+  BetterAuthAdminAccountCreator,
+  DrizzleSsoClaimReader,
+  type Auth,
+  type Database,
+} from "@wayfinder/adapters";
 import type {
   IAuditLogger,
   IClock,
@@ -72,6 +77,7 @@ export const buildOnboarding = (deps: OnboardingDeps) => {
         deps.users,
         deps.organisations,
         deps.systemSettings,
+        new DrizzleSsoClaimReader(deps.db),
       ),
     },
   };
