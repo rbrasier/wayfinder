@@ -51,6 +51,7 @@ import { signOutDestination } from "@/lib/sign-out-destination";
 import { ViewAsUserDialog } from "@/components/impersonation/view-as-user-dialog";
 import type { PermissionKey } from "@wayfinder/domain";
 import { canOpenAdminArea, canOpenAdminPath, firstAdminHref, type AdminViewer } from "@/lib/admin-areas";
+import { usePermissions } from "@/lib/use-permissions";
 import { trpc } from "@/trpc/client";
 import { staleDocumentsMessage } from "./settings/embeddings-provider-state";
 
@@ -86,23 +87,25 @@ interface NavGroup {
 const buildUserNav = (
   extractionEnabled: boolean,
   pendingApprovals: number,
-  onNewChat: () => void,
+  onNewChat: (() => void) | null,
 ): NavGroup[] => [
   {
     items: [
       // New chat leads the same list rather than sitting above it as a separate
       // button, distinguished by a plus in place of the dot.
-      {
-        onSelect: onNewChat,
-        icon: Plus,
-        label: "New chat",
-        mark: "plus",
-        trailing: (
-          <kbd className="rounded-[4px] border border-[#e7e3db] bg-[#f5f3ee] px-[4px] py-px font-mono text-[10px] font-normal text-[#736d5f]">
-            ⌘K
-          </kbd>
-        ),
-      },
+      ...(onNewChat
+        ? [{
+            onSelect: onNewChat,
+            icon: Plus,
+            label: "New chat",
+            mark: "plus" as const,
+            trailing: (
+              <kbd className="rounded-[4px] border border-[#e7e3db] bg-[#f5f3ee] px-[4px] py-px font-mono text-[10px] font-normal text-[#736d5f]">
+                ⌘K
+              </kbd>
+            ),
+          }]
+        : []),
       { href: "/chats", icon: MessageSquare, label: "My Chats" },
       { href: "/flows", icon: GitBranch, label: "Flows" },
       { href: "/approvals", icon: Stamp, label: "Approvals", badgeCount: pendingApprovals },
@@ -376,6 +379,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   const accountRef = useRef<HTMLDivElement>(null);
 
   const userQuery = trpc.user.me.useQuery();
+  const canStartChat = usePermissions().has("chat:create");
   // Drives both the "View as user" entry and the hiding of admin mode below:
   // a simulated session is never an admin session (ADR-059 §3a).
   const impersonationQuery = trpc.impersonation.current.useQuery();
@@ -405,7 +409,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   // The ⌘K hint beside New chat is bound to a real handler; a decorative
   // shortcut pill would be a lie to the user.
   useEffect(() => {
-    if (isAdmin) return;
+    if (isAdmin || !canStartChat) return;
     const handler = (event: KeyboardEvent) => {
       const shouldOpen = isNewChatShortcut({
         key: event.key,
@@ -420,7 +424,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [closeMobile, isAdmin]);
+  }, [canStartChat, closeMobile, isAdmin]);
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -476,6 +480,10 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
     enabled: showsTechnicalArea && eventWatchEnabled,
     refetchInterval: 60_000,
   });
+  const openNewChat = (): void => {
+    closeMobile();
+    setNewChatOpen(true);
+  };
   const adminNav = filterAdminNavGroups(buildAdminNav({
     skillsEnabled: skillsFlagQuery.data ?? false,
     mcpEnabled: mcpFlagQuery.data ?? false,
@@ -487,10 +495,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   }), viewer);
   const nav: NavGroup[] = isAdmin
     ? adminNav
-    : buildUserNav(extractionEnabled, pendingApprovalsQuery.data?.length ?? 0, () => {
-        closeMobile();
-        setNewChatOpen(true);
-      });
+    : buildUserNav(extractionEnabled, pendingApprovalsQuery.data?.length ?? 0, canStartChat ? openNewChat : null);
   const adminHomeHref = firstAdminHref(viewer);
   const homeHref = isAdmin ? adminHomeHref ?? "/chats" : "/chats";
   const brandingQuery = trpc.settings.getBranding.useQuery(undefined, {

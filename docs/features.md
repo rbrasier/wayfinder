@@ -38,7 +38,7 @@ When a flow has multiple outgoing edges from a step (a branching node), a separa
 _Why it matters:_ Real processes fork — different procurement thresholds, different contract types, different risk tiers. Routing has to be reliable enough that the user never has to know a fork happened, and the written rationale means a reviewer can check the turn the process took.
 
 ### Real-time Collaborative Sessions
-Multiple authenticated users can participate in the same session simultaneously via a shared link. All participants can send messages; new messages and AI replies propagate to every open window within a few seconds. A typing indicator shows when another participant is composing a message.
+Multiple authenticated users can participate in the same session simultaneously via a link from the chat's Collaborate menu, which works for 7 days. All participants can send messages; new messages and AI replies propagate to every open window within a few seconds. A typing indicator shows when another participant is composing a message.
 
 _Why it matters:_ Document-heavy processes rarely have a single owner. Collaboration lets a subject-matter expert and a document author work through a session together, instead of one person relaying questions to the other and retyping the answers.
 

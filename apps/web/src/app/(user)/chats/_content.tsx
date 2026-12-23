@@ -8,6 +8,7 @@ import { CardSkeletonGrid } from "@/components/skeleton/card-skeleton";
 import { NewChatModal } from "@/components/chat/new-chat-modal";
 import { SessionCard } from "@/components/chat/session-card";
 import { AppHeader } from "@/components/layout/app-header";
+import { usePermissions } from "@/lib/use-permissions";
 import { trpc } from "@/trpc/client";
 
 type Tab = "active" | "complete" | "all";
@@ -17,6 +18,7 @@ export function ChatsContent() {
   const [newChatOpen, setNewChatOpen] = useState(false);
 
   const sessionsQuery = trpc.session.list.useQuery(undefined, { refetchOnMount: "always" });
+  const canStartChat = usePermissions().has("chat:create");
   const publishedFlowsQuery = trpc.session.listPublishedFlows.useQuery();
 
   const flowById = Object.fromEntries(
@@ -42,9 +44,11 @@ export function ChatsContent() {
       <AppHeader
         title="My Chats"
         actions={
-          <Button size="sm" onClick={() => setNewChatOpen(true)}>
-            New chat
-          </Button>
+          canStartChat ? (
+            <Button size="sm" onClick={() => setNewChatOpen(true)}>
+              New chat
+            </Button>
+          ) : undefined
         }
       />
 
@@ -73,9 +77,13 @@ export function ChatsContent() {
             <EmptyState
               icon="💬"
               heading="No chats yet"
-              body="Start a new chat to begin a guided workflow session."
-              ctaLabel="New Chat"
-              onCta={() => setNewChatOpen(true)}
+              body={
+                canStartChat
+                  ? "Start a new chat to begin a guided workflow session."
+                  : "Chats you are invited to appear here."
+              }
+              ctaLabel={canStartChat ? "New Chat" : undefined}
+              onCta={canStartChat ? () => setNewChatOpen(true) : undefined}
             />
           ) : (
             <div className="flex flex-col gap-3">

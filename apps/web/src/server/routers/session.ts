@@ -1,9 +1,17 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { isSessionInviteValid, issueSessionInvite } from "@wayfinder/adapters";
 import { groupIdsForMemberships, isFlowDiscoverableBy } from "@wayfinder/domain";
-import type { Session, SessionListSummary } from "@wayfinder/domain";
+import type { Flow, Session, SessionListSummary } from "@wayfinder/domain";
 import type { Container } from "@/lib/container";
-import { authenticatedProcedure, canOversee, oversightProcedure, router } from "../trpc";
+import {
+  authenticatedProcedure,
+  canOversee,
+  oversightProcedure,
+  permissionProcedure,
+  router,
+  type TrpcContext,
+} from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 import { orderStepIds } from "@/lib/step-order";
 import { buildCompletedStepData } from "@/lib/step-data";
@@ -29,6 +37,50 @@ const resolveOwnerOrganisations = async (
     map.set(user.id, user.organisationId);
   }
   return map;
+};
+
+type SignedInContext = TrpcContext & { userId: string };
+
+// The flows, out of those given, that their visibility opens to the caller.
+const filterDiscoverableFlows = async (ctx: SignedInContext, flows: Flow[]): Promise<Flow[]> => {
+  // Resolve the viewer's groups per request so a group-visible flow appears the
+  // moment they join and disappears the moment they are removed (ADR-036).
+  const groupContext = await ctx.container.useCases.resolveGroupAuthorization.execute(
+    ctx.userId,
+    ctx.isAdmin,
+  );
+  const viewerGroupIds = groupContext.error
+    ? []
+    : groupIdsForMemberships(groupContext.data.memberships);
+
+  // Resolve the viewer's and each owner's organisation (the owner-join,
+  // ADR-038) so an organisation-visible flow is discoverable exactly to users
+  // who share its owner's organisation. Batched into one user lookup.
+  const organisationByUserId = await resolveOwnerOrganisations(
+    ctx.container,
+    flows.map((flow) => flow.ownerUserId),
+    ctx.userId,
+  );
+  const viewerOrganisationId = organisationByUserId.get(ctx.userId) ?? null;
+
+  return flows.filter((flow) =>
+    isFlowDiscoverableBy(flow.visibility, {
+      ownerUserId: flow.ownerUserId,
+      viewerUserId: ctx.userId,
+      viewerGroupIds,
+      ownerOrganisationId: organisationByUserId.get(flow.ownerUserId) ?? null,
+      viewerOrganisationId,
+      viewerIsAdmin: ctx.isAdmin,
+    }),
+  );
+};
+
+// Starting a chat needs the flow to be open to the caller. Someone the owner has
+// named on the flow, or who may open any flow, does not depend on its visibility.
+const mayStartFlow = async (ctx: SignedInContext, flow: Flow): Promise<boolean> => {
+  if (canOversee(ctx)) return true;
+  if (flow.permissions.some((permission) => permission.userId === ctx.userId)) return true;
+  return (await filterDiscoverableFlows(ctx, [flow])).length > 0;
 };
 
 // Keyset page request for the paginated list endpoints. `limit` is clamped to a
@@ -217,18 +269,20 @@ export const sessionRouter = router({
     }),
 
   get: authenticatedProcedure
-    .input(z.object({ sessionId: z.string().guid() }))
+    .input(z.object({ sessionId: z.string().guid(), invite: z.string().max(200).optional() }))
     .query(async ({ ctx, input }) => {
       const result = await ctx.container.useCases.getSession.execute(input.sessionId);
       if (result.error) throw toTrpcError(result.error);
       if (!result.data) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
 
       const { session, flow, messages } = result.data;
+      const inviteSecret = ctx.container.env.BETTER_AUTH_SECRET;
+      const now = new Date();
 
       // Authorise against participant rows, not knowledge of the URL (scaling
-      // wall #11). Opening the collaborate link auto-enrols a flow-visible
-      // visitor as a collaborator; the server-computed role — not ?shared=true —
-      // decides read-only. The approver read grant (ADR-018) is only computed for
+      // wall #11). Opening a Collaborate link with a valid invite enrols a
+      // flow-visible visitor as a collaborator; the server-computed role decides
+      // read-only. The approver read grant (ADR-018) is only computed for
       // non-owners so owners never pay the approvals lookup on a poll.
       const isOwnerOrAdmin = canOversee(ctx) || session.userId === ctx.userId;
       const isApprover = isOwnerOrAdmin
@@ -240,7 +294,9 @@ export const sessionRouter = router({
         userId: ctx.userId,
         isAdmin: canOversee(ctx),
         isApprover,
-        allowAutoEnrol: true,
+        hasInvite:
+          input.invite !== undefined &&
+          isSessionInviteValid(input.invite, session.id, now, inviteSecret),
       });
       if (accessResult.error) throw toTrpcError(accessResult.error);
       const readOnly = accessResult.data.readOnly;
@@ -260,7 +316,11 @@ export const sessionRouter = router({
         name: namesById.get(id) ?? null,
       }));
 
-      return { ...result.data, participants, readOnly };
+      // Only whoever may also revoke a collaborator can invite one.
+      const collaborateInvite = isOwnerOrAdmin
+        ? issueSessionInvite(session.id, now, inviteSecret)
+        : null;
+      return { ...result.data, participants, readOnly, collaborateInvite };
     }),
 
   revokeParticipant: authenticatedProcedure
@@ -326,9 +386,16 @@ export const sessionRouter = router({
       return { ok: true as const };
     }),
 
-  create: authenticatedProcedure
+  create: permissionProcedure("chat:create")
     .input(z.object({ flowId: z.string().guid() }))
     .mutation(async ({ ctx, input }) => {
+      const flowResult = await ctx.container.repos.flows.findById(input.flowId);
+      if (flowResult.error) throw toTrpcError(flowResult.error);
+      // The same answer as a flow that does not exist, so ids cannot be probed.
+      if (!flowResult.data || !(await mayStartFlow(ctx, flowResult.data))) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Flow not found." });
+      }
+
       const result = await ctx.container.useCases.startSession.execute({
         flowId: input.flowId,
         userId: ctx.userId,
@@ -340,36 +407,9 @@ export const sessionRouter = router({
   listPublishedFlows: authenticatedProcedure.query(async ({ ctx }) => {
     const result = await ctx.container.useCases.listFlows.execute();
     if (result.error) throw toTrpcError(result.error);
-    // Resolve the viewer's groups per request so a group-visible flow appears the
-    // moment they join and disappears the moment they are removed (ADR-036).
-    const groupContext = await ctx.container.useCases.resolveGroupAuthorization.execute(
-      ctx.userId,
-      ctx.isAdmin,
-    );
-    const viewerGroupIds = groupContext.error
-      ? []
-      : groupIdsForMemberships(groupContext.data.memberships);
-
-    const published = result.data.filter((f) => f.status === "published");
-    // Resolve the viewer's and each owner's organisation (the owner-join,
-    // ADR-038) so an organisation-visible flow is discoverable exactly to users
-    // who share its owner's organisation. Batched into one user lookup.
-    const ownerOrganisationById = await resolveOwnerOrganisations(
-      ctx.container,
-      published.map((f) => f.ownerUserId),
-      ctx.userId,
-    );
-    const viewerOrganisationId = ownerOrganisationById.get(ctx.userId) ?? null;
-
-    return published.filter((f) =>
-      isFlowDiscoverableBy(f.visibility, {
-        ownerUserId: f.ownerUserId,
-        viewerUserId: ctx.userId,
-        viewerGroupIds,
-        ownerOrganisationId: ownerOrganisationById.get(f.ownerUserId) ?? null,
-        viewerOrganisationId,
-        viewerIsAdmin: ctx.isAdmin,
-      }),
+    return filterDiscoverableFlows(
+      ctx,
+      result.data.filter((flow) => flow.status === "published"),
     );
   }),
 
