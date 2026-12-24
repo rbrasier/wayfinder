@@ -25,10 +25,11 @@ extra proxy, and the fourth, fifth and sixth get `429`.
 
 - When `TRUSTED_PROXY_IPS` lists the proxies, each visitor address has its own
   sign-in limit.
-- When `CLIENT_IP_HEADER` names a header, the visitor's address is read from it. On
-  Railway that is `x-real-ip`, which a test request confirmed Railway overwrites.
+- On Railway, recognised by the `RAILWAY_PROJECT_ID` it sets on every deployment, the
+  visitor's address is read from `X-Real-IP`, with nothing to configure. A test
+  request confirmed Railway overwrites that header. `TRUSTED_PROXY_IPS` wins if set.
 - An address a visitor adds to `X-Forwarded-For` themselves is not believed.
-- When neither is set, behaviour is as before: right for no proxy or
+- Anywhere else with `TRUSTED_PROXY_IPS` unset, behaviour is as before: right for no proxy or
   exactly one, and one shared limit behind more.
 - The password sign-in limit is 20 attempts per 10 seconds per address, up from 3.
 - Other limits, including password reset requests, keep their defaults.
@@ -42,10 +43,10 @@ one address gets more attempts. `PASSWORD_SIGN_IN_LIMIT` holds the number.
 ## Fix
 
 - `createAuth` takes `trustedProxies` and `clientIpHeader`, and sets the password sign-in limit.
-- `TRUSTED_PROXY_IPS` and `CLIENT_IP_HEADER` are new optional variables on the web
-  app. They are environment-only, for the reason ADR-042 gives for `PKI_TRUSTED_PROXY_IPS`.
+- `resolveVisitorAddressSource` picks between the two sources.
+- `TRUSTED_PROXY_IPS` is a new optional variable on the web app. It is environment-only, for the reason ADR-042 gives for `PKI_TRUSTED_PROXY_IPS`.
 - `buildAuthRuntime` takes the environment instead of four values copied out of it.
-- `.env.example` and the AWS, Azure and Railway guides say when to set it.
+- `.env.example` and the AWS and Azure guides say when to set it.
 
 ## Database & migrations
 
@@ -54,5 +55,5 @@ None.
 ## Tests
 
 - **Regression**: `packages/adapters/src/auth/__tests__/sign-in-rate-limit.test.ts`.
-- **Unit**: `parseTrustedProxies` in `container-auth.test.ts`.
+- **Unit**: `parseTrustedProxies` and `resolveVisitorAddressSource` in `container-auth.test.ts`.
 - **E2E**: none — the regression test is the guard.

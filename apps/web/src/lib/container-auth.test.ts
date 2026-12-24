@@ -2,6 +2,7 @@ import { domainError, err, ok, type SystemSetting } from "@wayfinder/domain";
 import { describe, expect, it, vi } from "vitest";
 import {
   parseTrustedProxies,
+  resolveVisitorAddressSource,
   readRegistrationEnabled,
   resolvePkiEnv,
   warnOnRejectedProxyEntries,
@@ -120,5 +121,26 @@ describe("parseTrustedProxies", () => {
   it("trusts nothing when unset or blank", () => {
     expect(parseTrustedProxies(undefined)).toEqual([]);
     expect(parseTrustedProxies(" , ")).toEqual([]);
+  });
+});
+
+describe("resolveVisitorAddressSource", () => {
+  it("reads Railway's own header on Railway", () => {
+    expect(resolveVisitorAddressSource({ RAILWAY_PROJECT_ID: "project" })).toEqual({
+      clientIpHeader: "x-real-ip",
+    });
+  });
+
+  it("does not believe that header anywhere else, where a visitor could send it", () => {
+    expect(resolveVisitorAddressSource({})).toEqual({});
+  });
+
+  it("prefers the operator's list of proxies, on Railway too", () => {
+    expect(
+      resolveVisitorAddressSource({
+        RAILWAY_PROJECT_ID: "project",
+        TRUSTED_PROXY_IPS: "192.0.2.0/24",
+      }),
+    ).toEqual({ trustedProxies: ["192.0.2.0/24"] });
   });
 });

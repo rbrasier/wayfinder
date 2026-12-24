@@ -180,10 +180,9 @@ const serverEnvSchema = z.object({
   // shares one sign-in rate limit. Env-only, because whoever sets it decides
   // whose word about a visitor's address is believed.
   TRUSTED_PROXY_IPS: z.string().optional(),
-  // The alternative for a platform whose proxies have no fixed addresses: the
-  // header it puts the visitor's address in (Railway: x-real-ip). Safe only if
-  // the platform overwrites whatever the visitor sent under that name.
-  CLIENT_IP_HEADER: z.string().optional(),
+  // Set by Railway on every deployment, never by hand: how the app knows that
+  // Railway's edge is what sits in front of it.
+  RAILWAY_PROJECT_ID: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

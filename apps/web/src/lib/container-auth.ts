@@ -5,6 +5,7 @@ import {
   oidcProviderFor,
   type Auth,
   type AuthMethod,
+  type CreateAuthOptions,
   type Database,
   type PkiEnvDefaults,
   type RuntimeConfigStore,
@@ -28,7 +29,7 @@ type AuthEnv = Pick<
   | "ADMIN_SEED_EMAIL"
   | "ENTRA_AUTHORITY"
   | "TRUSTED_PROXY_IPS"
-  | "CLIENT_IP_HEADER"
+  | "RAILWAY_PROJECT_ID"
 >;
 
 interface PkiEnv {
@@ -161,6 +162,19 @@ export interface AuthRuntime {
 export const parseTrustedProxies = (raw: string | undefined): string[] =>
   (raw ?? "").split(/[\s,]+/).filter((entry) => entry.length > 0);
 
+// Railway's edge puts two addresses in X-Forwarded-For, neither of them in a
+// documented range, but overwrites X-Real-IP with the visitor's own. An operator
+// who lists proxies has put something else in front, where X-Real-IP would be
+// that proxy's address, so the list wins.
+export const resolveVisitorAddressSource = (
+  env: Pick<AuthEnv, "TRUSTED_PROXY_IPS" | "RAILWAY_PROJECT_ID">,
+): Pick<CreateAuthOptions, "trustedProxies" | "clientIpHeader"> => {
+  const trustedProxies = parseTrustedProxies(env.TRUSTED_PROXY_IPS);
+  if (trustedProxies.length > 0) return { trustedProxies };
+  if (env.RAILWAY_PROJECT_ID) return { clientIpHeader: "x-real-ip" };
+  return {};
+};
+
 export const readRegistrationEnabled = async (
   systemSettings: Pick<ISystemSettingsRepository, "get">,
 ): Promise<Result<boolean>> => {
@@ -202,8 +216,7 @@ export const buildAuthRuntime = (dependencies: AuthRuntimeDependencies): AuthRun
       authMethod: dependencies.authMethod,
       authConfig,
       entraAuthority: dependencies.env.ENTRA_AUTHORITY,
-      trustedProxies: parseTrustedProxies(dependencies.env.TRUSTED_PROXY_IPS),
-      clientIpHeader: dependencies.env.CLIENT_IP_HEADER?.trim(),
+      ...resolveVisitorAddressSource(dependencies.env),
       oidc: oidc.status === "on" ? oidc.provider : null,
       sessionRevocations: dependencies.sessionRevocations,
       isRegistrationEnabled: () => readRegistrationEnabled(dependencies.systemSettings),

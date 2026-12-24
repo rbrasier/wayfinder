@@ -40,7 +40,6 @@ whole list — set these on both the `web` and `api` services and nothing else:
 | `BETTER_AUTH_URL` | Your Railway-assigned URL, e.g. `https://wayfinder-web.up.railway.app` |
 | `WEB_BASE_URL` | The same URL — `api` uses it for the scheduler tick endpoint and for links in notification emails |
 | `SCHEDULER_TICK_SECRET` | Generate: `openssl rand -hex 32`. The same value on both services; without it scheduled sessions never fire |
-| `CLIENT_IP_HEADER` | `x-real-ip` (`web` only). Railway's edge lists two addresses in `X-Forwarded-For`; without this the app cannot tell visitors apart and they all share one sign-in rate limit |
 | `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` |
 
 **Object storage and the AI provider are not set here.** The administrator
