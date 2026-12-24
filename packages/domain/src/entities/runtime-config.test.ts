@@ -14,6 +14,7 @@ import {
   isSiemConfigured,
   parseDeploymentConfig,
   parseOnboardingState,
+  parseRegistrationEnabled,
   parseSiemConfig,
   resolveDirectoryCredentials,
   type AuthConfig,
@@ -396,5 +397,17 @@ describe("createDefaultEmailConfig", () => {
     expect(config.m365TenantId).toBe("");
     expect(config.m365ClientId).toBe("");
     expect(config.m365ClientSecret).toBe("");
+  });
+});
+
+describe("parseRegistrationEnabled", () => {
+  it("is on when nothing has been stored", () => {
+    expect(parseRegistrationEnabled(undefined)).toBe(true);
+    expect(parseRegistrationEnabled(null)).toBe(true);
+  });
+
+  it("follows what an admin stored", () => {
+    expect(parseRegistrationEnabled("true")).toBe(true);
+    expect(parseRegistrationEnabled("false")).toBe(false);
   });
 });

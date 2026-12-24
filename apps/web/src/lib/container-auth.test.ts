@@ -1,5 +1,10 @@
+import { domainError, err, ok, type SystemSetting } from "@wayfinder/domain";
 import { describe, expect, it, vi } from "vitest";
-import { resolvePkiEnv, warnOnRejectedProxyEntries } from "./container-auth";
+import {
+  readRegistrationEnabled,
+  resolvePkiEnv,
+  warnOnRejectedProxyEntries,
+} from "./container-auth";
 
 const env = (overrides: Record<string, unknown> = {}) =>
   ({
@@ -78,5 +83,26 @@ describe("warnOnRejectedProxyEntries", () => {
     warnOnRejectedProxyEntries(logger, []);
 
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("readRegistrationEnabled", () => {
+  const storing = (value: string | null) => ({
+    get: async () => ok(value === null ? null : ({ value } as SystemSetting)),
+  });
+
+  it("is on until an admin has turned it off", async () => {
+    expect(await readRegistrationEnabled(storing(null))).toEqual(ok(true));
+    expect(await readRegistrationEnabled(storing("true"))).toEqual(ok(true));
+  });
+
+  it("is off once an admin has turned it off", async () => {
+    expect(await readRegistrationEnabled(storing("false"))).toEqual(ok(false));
+  });
+
+  it("passes on a failed read instead of guessing", async () => {
+    const failure = err(domainError("INFRA_FAILURE", "settings unavailable"));
+
+    expect(await readRegistrationEnabled({ get: async () => failure })).toEqual(failure);
   });
 });

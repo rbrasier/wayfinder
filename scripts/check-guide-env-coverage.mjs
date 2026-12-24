@@ -4,6 +4,9 @@
 // silently invalidates five guides at once, and nobody notices until an operator
 // hits a startup crash the docs never mentioned.
 //
+// The same goes for the migrate command. The image never migrates on boot
+// (ADR-047), so a guide that leaves it out hands the operator an empty database.
+//
 // This is a ratchet, not a bug hunt: it is expected to find nothing most of the
 // time. What it buys is that it cannot quietly stop being true.
 
@@ -96,10 +99,13 @@ for (const guide of DEPLOYMENT_GUIDES) {
   if (missing.length > 0) {
     failures.push(`${GUIDES_DIR}/${guide} does not document: ${missing.join(", ")}`);
   }
+  if (!/\bmigrate\b/.test(text)) {
+    failures.push(`${GUIDES_DIR}/${guide} never says to run the migrate command.`);
+  }
 }
 
 if (failures.length > 0) {
-  console.error("Deployment guides are out of step with the environment schemas:\n");
+  console.error("Deployment guides are out of step with what the app needs:\n");
   for (const failure of failures) console.error(`  ${failure}`);
   console.error(
     `\nRequired variables (no default, not optional): ${required.join(", ") || "(none parsed)"}`,
@@ -108,5 +114,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `every deployment guide documents all ${required.length} required variables (${required.join(", ")})`,
+  `every deployment guide documents the migrate command and all ${required.length} required variables (${required.join(", ")})`,
 );
