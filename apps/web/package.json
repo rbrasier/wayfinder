@@ -41,7 +41,7 @@
     "@wayfinder/shared": "workspace:*",
     "@xyflow/react": "^12.10.2",
     "ai": "^5.0.279",
-    "better-auth": "~1.7.14",
+    "better-auth": "~1.7.16",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
@@ -59,7 +59,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
-    "@types/node": "^20.14.0",
+    "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint-config-next": "^15.5.18",

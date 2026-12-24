@@ -67,14 +67,14 @@ function countStalls(
   return assistantOnCurrent.length;
 }
 
-export function ChatSessionContent({ sessionId }: { sessionId: string }) {
+export function ChatSessionContent({ sessionId, invite }: { sessionId: string; invite?: string }) {
   const router = useRouter();
 
   const utils = trpc.useUtils();
   // While a step that runs by itself is current, nothing the operator does
   // moves the chat on, so it re-reads the session until the run does.
   const sessionQuery = trpc.session.get.useQuery(
-    { sessionId },
+    { sessionId, invite },
     {
       refetchInterval: (query) => {
         const data = query.state.data;
@@ -548,9 +548,17 @@ export function ChatSessionContent({ sessionId }: { sessionId: string }) {
   }
 
   if (!sessionData) {
+    const isRefused = sessionQuery.error?.data?.code === "FORBIDDEN";
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-4">
-        <p className="text-[14px] font-semibold text-[#1c1b19]">Session not found</p>
+        <p className="text-[14px] font-semibold text-[#1c1b19]">
+          {isRefused ? "You don't have access to this chat" : "Session not found"}
+        </p>
+        {isRefused && (
+          <p className="text-[13px] text-[#666055]">
+            Ask its owner for a new link, using Collaborate in the chat menu.
+          </p>
+        )}
         <Link href="/chats" className="text-[13px] text-wf-primary underline">
           Back to My Chats
         </Link>
@@ -561,7 +569,9 @@ export function ChatSessionContent({ sessionId }: { sessionId: string }) {
   const { session, flow } = sessionData;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const newChatUrl = `${origin}/chats?flow=${flow.id}&start=1`;
-  const collaborateUrl = `${origin}/chats/${sessionId}?shared=true`;
+  const collaborateUrl = sessionData.collaborateInvite
+    ? `${origin}/chats/${sessionId}?invite=${encodeURIComponent(sessionData.collaborateInvite)}`
+    : null;
   const isFlowDeleted = flow.deletedAt !== null;
 
   const firstTyperName = typingUsers[0]?.name?.trim();

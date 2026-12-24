@@ -11,7 +11,14 @@ import {
   type SessionRevocationRegistry,
 } from "@wayfinder/adapters";
 import { SendPasswordResetEmail } from "@wayfinder/application";
-import type { IEmailSender } from "@wayfinder/domain";
+import {
+  ok,
+  parseRegistrationEnabled,
+  REGISTRATION_ENABLED_SETTING_KEY,
+  type IEmailSender,
+  type ISystemSettingsRepository,
+  type Result,
+} from "@wayfinder/domain";
 
 interface PkiEnv {
   AUTH_METHOD: string;
@@ -122,6 +129,7 @@ export const resolveAuthMethod = (authMethod: string): AuthMethod => {
 export interface AuthRuntimeDependencies {
   readonly db: Database;
   readonly runtimeConfig: RuntimeConfigStore;
+  readonly systemSettings: Pick<ISystemSettingsRepository, "get">;
   readonly emailSender: IEmailSender;
   readonly authMethod: AuthMethod;
   readonly secret: string;
@@ -139,6 +147,14 @@ export interface AuthRuntime {
   readonly passwordResetter: BetterAuthPasswordResetter;
   readonly sendPasswordResetEmail: SendPasswordResetEmail;
 }
+
+export const readRegistrationEnabled = async (
+  systemSettings: Pick<ISystemSettingsRepository, "get">,
+): Promise<Result<boolean>> => {
+  const setting = await systemSettings.get(REGISTRATION_ENABLED_SETTING_KEY);
+  if (setting.error) return setting;
+  return ok(parseRegistrationEnabled(setting.data?.value));
+};
 
 /**
  * Builds the auth half of the container: the lazily-rebuilt Better Auth
@@ -175,6 +191,7 @@ export const buildAuthRuntime = (dependencies: AuthRuntimeDependencies): AuthRun
       entraAuthority: dependencies.entraAuthority,
       oidc: oidc.status === "on" ? oidc.provider : null,
       sessionRevocations: dependencies.sessionRevocations,
+      isRegistrationEnabled: () => readRegistrationEnabled(dependencies.systemSettings),
       // Errors are swallowed on purpose: Better Auth answers a reset request
       // with the same "if this address exists" message either way, so letting a
       // bounce surface here would turn the form into an address oracle. The

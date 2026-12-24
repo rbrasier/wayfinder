@@ -71,6 +71,9 @@ export class SuggestApprover {
     if (!node || node.type !== "approval") {
       return err(domainError("VALIDATION_FAILED", "Node is not an approval node."));
     }
+    if (node.flowId !== input.flowId) {
+      return err(domainError("VALIDATION_FAILED", "This step does not belong to the chat."));
+    }
     const config = node.config as unknown as ApprovalNodeConfig;
 
     const suggestedUserId = await this.resolveSuggestion(config, input);

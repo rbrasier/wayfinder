@@ -10,10 +10,13 @@ import {
   ORGANISATION_RESOLUTION_SETTING_KEY,
   ORGANISATIONS_ENABLED_SETTING_KEY,
   type IOrganisationRepository,
+  type ISsoClaimReader,
   type ISystemSettingsRepository,
   type IUserRepository,
+  type OrganisationResolution,
   type Result,
 } from "@wayfinder/domain";
+import { CreateOrganisation } from "./create-organisation";
 
 // What the caller (a first-login gate) should do next.
 export type OrganisationSignInOutcome =
@@ -22,18 +25,18 @@ export type OrganisationSignInOutcome =
   // The user must be prompted to create or join (self_nomination, or an
   // email-domain miss with onUnmatched=nominate).
   | { status: "nominate" }
-  // Nothing to do: admin strategy, unaffiliated, or an sso_claim that can only be
-  // resolved with the live IdP claim at OAuth time (not available post-hoc).
+  // Nothing to do: admin strategy, or no organisation could be determined.
   | { status: "none" };
 
 // Runs the membership-resolution strategy against a user on sign-in (ADR-038 §4).
-// Automatic strategies that can be resolved from the stored user (email_domain)
-// assign here; strategies that need a prompt return `nominate` for the UI gate.
+// Automatic strategies (email_domain, sso_claim) assign here; strategies that
+// need a prompt return `nominate` for the UI gate.
 export class ResolveOrganisationOnSignIn {
   constructor(
     private readonly users: IUserRepository,
     private readonly organisations: IOrganisationRepository,
     private readonly systemSettings: ISystemSettingsRepository,
+    private readonly ssoClaims: ISsoClaimReader,
   ) {}
 
   async execute(userId: string): Promise<Result<OrganisationSignInOutcome>> {
@@ -55,7 +58,11 @@ export class ResolveOrganisationOnSignIn {
       ? parseOrganisationResolution(configResult.data.value)
       : DEFAULT_ORGANISATION_RESOLUTION;
 
+    const claimResult = await this.readClaim(userId, config);
+    if (claimResult.error) return claimResult;
+
     const decision = resolveOrganisation(config, {
+      claim: { value: claimResult.data },
       email: { domain: emailDomainOf(user.email), verified: user.emailVerified },
     });
 
@@ -63,13 +70,49 @@ export class ResolveOrganisationOnSignIn {
       const organisation = await this.organisations.findById(decision.organisationId);
       if (organisation.error) return organisation;
       if (!organisation.data) return ok({ status: "none" });
-      const updated = await this.users.update(userId, { organisationId: decision.organisationId });
-      if (updated.error) return updated;
-      return ok({ status: "resolved" });
+      return this.assign(userId, decision.organisationId);
+    }
+    if (decision.kind === "resolveByClaim") {
+      const organisationId = await this.findOrCreateByName(decision.claimValue);
+      if (organisationId.error) return organisationId;
+      if (!organisationId.data) return ok({ status: "none" });
+      return this.assign(userId, organisationId.data);
     }
     if (decision.kind === "nominate") return ok({ status: "nominate" });
-    // "noop" | "unaffiliated" | "resolveByClaim" | "createNominated" — nothing the
-    // gate can act on from the stored user alone.
+    // "noop" | "unaffiliated" | "createNominated" — nothing the gate can act on.
     return ok({ status: "none" });
+  }
+
+  private async readClaim(
+    userId: string,
+    config: OrganisationResolution,
+  ): Promise<Result<string | null>> {
+    if (config.strategy !== "sso_claim" || !config.ssoClaim?.claimName) return ok(null);
+    return this.ssoClaims.readClaim(userId, config.ssoClaim.claimName);
+  }
+
+  // Matched on the name rather than the slug: distinct names can share a slug,
+  // and a user must never land in an organisation their claim does not name.
+  // Two organisations with the claimed name are ambiguous, so neither is chosen.
+  private async findOrCreateByName(claimValue: string): Promise<Result<string | null>> {
+    const all = await this.organisations.list();
+    if (all.error) return all;
+    const wanted = claimValue.toLowerCase();
+    const matches = all.data.filter((organisation) => organisation.name.trim().toLowerCase() === wanted);
+    if (matches.length > 1) return ok(null);
+    if (matches[0]) return ok(matches[0].id);
+
+    const created = await new CreateOrganisation(this.organisations).execute({ name: claimValue });
+    if (created.error) return created;
+    return ok(created.data.id);
+  }
+
+  private async assign(
+    userId: string,
+    organisationId: string,
+  ): Promise<Result<OrganisationSignInOutcome>> {
+    const updated = await this.users.update(userId, { organisationId });
+    if (updated.error) return updated;
+    return ok({ status: "resolved" });
   }
 }

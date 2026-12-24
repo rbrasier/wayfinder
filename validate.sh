@@ -278,6 +278,16 @@ else
   fail "e2e Playwright too old for the CI runner — run 'node --test scripts/e2e-playwright-platform.test.mjs'"
 fi
 
+# ── 11g. supported Node runtime ──────────────────────────────────────────────
+# The image, the workflows and the API bundle each pin Node, and Dependabot
+# ignores its majors, so an end-of-life or half-moved version fails here.
+section "11g. supported Node runtime"
+if node --test scripts/node-runtime.test.mjs > /dev/null 2>&1; then
+  pass "every Node pin is supported and matches what it deploys on"
+else
+  fail "a Node pin is end-of-life or out of step — run 'node --test scripts/node-runtime.test.mjs'"
+fi
+
 # ── 12. test files exist in domain and application ────────────────────────────
 section "12. domain and application packages have tests"
 DOMAIN_TESTS=$(find packages/domain/src -name "*.test.ts" 2>/dev/null | wc -l | tr -d ' ')
@@ -536,11 +546,11 @@ echo
 # invalidates five deployment guides at once, and nobody finds out until an
 # operator hits a startup crash the docs never mentioned. Delegated to a script
 # so the parsing lives somewhere it can be read and fixed.
-section "25. deployment guides document every required environment variable"
+section "25. deployment guides document required variables and the migrate command"
 if GUIDE_ENV_OUTPUT=$(node scripts/check-guide-env-coverage.mjs 2>&1); then
   pass "$GUIDE_ENV_OUTPUT"
 else
-  fail "deployment guides are out of step with the environment schemas:"
+  fail "deployment guides are out of step with what the app needs:"
   echo "$GUIDE_ENV_OUTPUT" | sed 's/^/  /'
 fi
 

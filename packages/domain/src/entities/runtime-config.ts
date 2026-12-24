@@ -492,6 +492,10 @@ export const AI_CONFIG_SETTING_KEY = "ai_config";
 export const SIEM_CONFIG_SETTING_KEY = "siem_config";
 export const STORAGE_CONFIG_SETTING_KEY = "storage_config";
 export const REGISTRATION_ENABLED_SETTING_KEY = "registration_enabled";
+// Never stored means never turned off: a fresh install accepts sign-ups until an
+// admin says otherwise.
+export const parseRegistrationEnabled = (stored: string | null | undefined): boolean =>
+  stored !== "false";
 export const SESSION_UPLOAD_CONFIG_SETTING_KEY = "session_upload_config";
 export const EXTRACTION_CONFIG_SETTING_KEY = "extraction_config";
 export const DOCUMENT_GENERATION_CONFIG_SETTING_KEY = "document_generation_config";

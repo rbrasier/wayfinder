@@ -85,7 +85,7 @@ describe("ResolveSessionAccess", () => {
       userId: "owner-1",
       isAdmin: false,
       isApprover: false,
-      allowAutoEnrol: true,
+      hasInvite: true,
     });
 
     expect(result.error).toBeUndefined();
@@ -101,12 +101,12 @@ describe("ResolveSessionAccess", () => {
       userId: "someone-else",
       isAdmin: true,
       isApprover: false,
-      allowAutoEnrol: true,
+      hasInvite: true,
     });
     expect(result.data).toEqual({ role: "admin", canSend: true, readOnly: false });
   });
 
-  it("auto-enrols a visitor as collaborator when the flow is visible to them", async () => {
+  it("enrols an invited visitor as collaborator when the flow is visible to them", async () => {
     const participants = new FakeParticipants();
     const audit = makeAudit();
     const useCase = new ResolveSessionAccess(participants, audit);
@@ -117,7 +117,7 @@ describe("ResolveSessionAccess", () => {
       userId: "visitor-1",
       isAdmin: false,
       isApprover: false,
-      allowAutoEnrol: true,
+      hasInvite: true,
     });
 
     expect(result.data).toEqual({ role: "collaborator", canSend: true, readOnly: false });
@@ -127,7 +127,7 @@ describe("ResolveSessionAccess", () => {
     );
   });
 
-  it("refuses a visitor when the flow is not visible to them", async () => {
+  it("refuses an invited visitor when the flow is not visible to them", async () => {
     const participants = new FakeParticipants();
     const useCase = new ResolveSessionAccess(participants, makeAudit());
 
@@ -137,7 +137,7 @@ describe("ResolveSessionAccess", () => {
       userId: "visitor-1",
       isAdmin: false,
       isApprover: false,
-      allowAutoEnrol: true,
+      hasInvite: true,
     });
 
     expect(result.error?.code).toBe("FORBIDDEN");
@@ -159,14 +159,14 @@ describe("ResolveSessionAccess", () => {
     const useCase = new ResolveSessionAccess(participants, makeAudit());
 
     const result = await useCase.execute({
-      // A globally visible flow would otherwise auto-enrol as collaborator; the
+      // A globally visible flow would otherwise enrol an invited visitor; the
       // existing viewer row must win so revocation sticks.
       session: makeSession(),
       flow: makeFlow({ kind: "global" }),
       userId: "revoked-1",
       isAdmin: false,
       isApprover: false,
-      allowAutoEnrol: true,
+      hasInvite: true,
     });
 
     expect(result.data).toEqual({ role: "viewer", canSend: false, readOnly: true });
@@ -183,14 +183,14 @@ describe("ResolveSessionAccess", () => {
       userId: "approver-1",
       isAdmin: false,
       isApprover: true,
-      allowAutoEnrol: true,
+      hasInvite: true,
     });
 
     expect(result.data).toEqual({ role: "viewer", canSend: false, readOnly: true });
     expect(participants.rows).toHaveLength(0);
   });
 
-  it("does not enrol when auto-enrol is disabled", async () => {
+  it("refuses an uninvited visitor even when the flow is global", async () => {
     const participants = new FakeParticipants();
     const useCase = new ResolveSessionAccess(participants, makeAudit());
 
@@ -200,7 +200,7 @@ describe("ResolveSessionAccess", () => {
       userId: "visitor-1",
       isAdmin: false,
       isApprover: false,
-      allowAutoEnrol: false,
+      hasInvite: false,
     });
 
     expect(result.error?.code).toBe("FORBIDDEN");

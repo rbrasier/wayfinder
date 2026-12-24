@@ -144,6 +144,7 @@ const EXPECTED_GATES: Readonly<Record<string, ExpectedGate>> = {
   "session.listAll": oversight,
   "session.listAllPage": oversight,
   "flow.create": { permission: "workflow:create_own" },
+  "session.create": { permission: "chat:create" },
   "flow.grantOwner": oversight,
   "flow.list": oversight,
 

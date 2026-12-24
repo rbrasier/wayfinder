@@ -29,10 +29,10 @@ export interface ResolveSessionAccessInput {
   // participant row, so approvals raised before the recipient had an account
   // still open. Caller computes this from the approvals repo.
   isApprover: boolean;
-  // Read/send paths pass true so a first-time visitor holding the collaborate
-  // link is enrolled; callers that must not mutate (e.g. background readers) pass
-  // false and get FORBIDDEN instead of a silent join.
-  allowAutoEnrol: boolean;
+  // True only when the caller presented a valid invite from the Collaborate link.
+  // Knowing the session's address is not an invitation, so everyone else without
+  // a participant row gets FORBIDDEN instead of a silent join.
+  hasInvite: boolean;
 }
 
 // Resolves who may do what on a collaborative session against the participants
@@ -45,12 +45,12 @@ export class ResolveSessionAccess {
   ) {}
 
   async execute(input: ResolveSessionAccessInput): Promise<Result<SessionAccess>> {
-    const { session, flow, userId, isAdmin, isApprover, allowAutoEnrol } = input;
+    const { session, flow, userId, isAdmin, isApprover, hasInvite } = input;
 
     if (isAdmin) return ok({ role: "admin", canSend: true, readOnly: false });
     if (session.userId === userId) return ok({ role: "owner", canSend: true, readOnly: false });
 
-    // An existing membership is authoritative and always wins over auto-enrol, so
+    // An existing membership is authoritative and always wins over an invite, so
     // a revoked collaborator (downgraded to viewer) is never re-upgraded.
     const existingResult = await this.participants.findBySessionAndUser(session.id, userId);
     if (existingResult.error) return existingResult;
@@ -62,7 +62,7 @@ export class ResolveSessionAccess {
     if (isApprover) return ok({ role: "viewer", canSend: false, readOnly: true });
 
     const flowVisible =
-      allowAutoEnrol &&
+      hasInvite &&
       isFlowDiscoverableBy(flow.visibility, {
         ownerUserId: flow.ownerUserId,
         viewerUserId: userId,

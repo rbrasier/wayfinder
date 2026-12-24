@@ -1,4 +1,5 @@
 import {
+  AuthoriseApprovalRequest,
   ApplyApprovalSignature,
   ApproverEditSubjectFields,
   ConfirmAndSend,
@@ -176,6 +177,12 @@ export const buildApprovalUseCases = (deps: ApprovalUseCaseDeps) => {
       deps.notifyOnApprovalRequested,
     ),
     loadPendingApproval: new LoadPendingApproval(deps.approvals, deps.users),
+    authoriseApprovalRequest: new AuthoriseApprovalRequest(
+      deps.approvals,
+      deps.sessions,
+      deps.sessionParticipants,
+      deps.users,
+    ),
     getSigningRequirement: new GetSigningRequirement(
       deps.approvals,
       deps.flowNodes,
