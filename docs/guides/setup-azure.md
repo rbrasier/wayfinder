@@ -318,6 +318,7 @@ may create the admin.
 | Container exits immediately with a `SETTINGS_ENCRYPTION_KEY` error | The value must be 64 hex chars or a base64-encoded 32-byte value — `openssl rand -hex 32` |
 | `no pg_hba.conf entry … no encryption` | Add `?sslmode=require` to `DATABASE_URL` |
 | Sign-in redirects to `localhost:3000` | `BETTER_AUTH_URL` is unset or still the default — it must be the public origin, with no trailing slash |
+| "Too many requests" when several people sign in at once | Requests pass through more than one proxy, so the app cannot tell visitors apart. Set `TRUSTED_PROXY_IPS` on `web` to your proxies' addresses or ranges — see [`.env.example`](../../.env.example) |
 | Entra sign-in fails on redirect | The app registration is missing `${BETTER_AUTH_URL}/api/auth/callback/microsoft` as a Web redirect URI |
 | `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset; set the same value on both apps |
 | Scheduled sessions fire only sometimes | The api app is scaling to zero — set its min replicas to 1 |

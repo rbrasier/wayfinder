@@ -1,6 +1,7 @@
 import { domainError, err, ok, type SystemSetting } from "@wayfinder/domain";
 import { describe, expect, it, vi } from "vitest";
 import {
+  parseTrustedProxies,
   readRegistrationEnabled,
   resolvePkiEnv,
   warnOnRejectedProxyEntries,
@@ -104,5 +105,20 @@ describe("readRegistrationEnabled", () => {
     const failure = err(domainError("INFRA_FAILURE", "settings unavailable"));
 
     expect(await readRegistrationEnabled({ get: async () => failure })).toEqual(failure);
+  });
+});
+
+describe("parseTrustedProxies", () => {
+  it("splits on commas and whitespace", () => {
+    expect(parseTrustedProxies("10.0.0.0/8, 192.0.2.4\nfd00::/8")).toEqual([
+      "10.0.0.0/8",
+      "192.0.2.4",
+      "fd00::/8",
+    ]);
+  });
+
+  it("trusts nothing when unset or blank", () => {
+    expect(parseTrustedProxies(undefined)).toEqual([]);
+    expect(parseTrustedProxies(" , ")).toEqual([]);
   });
 });

@@ -337,6 +337,7 @@ first sign-in removes that account's password — see
 | `no pg_hba.conf entry … no encryption` | Add `?sslmode=require` to `DATABASE_URL` |
 | `type "vector" does not exist` | The migration could not create the extension — connect as the RDS master user, or run `CREATE EXTENSION vector;` by hand |
 | Sign-in redirects to `localhost:3000` | `BETTER_AUTH_URL` is unset or still the default — it must be the public origin, with no trailing slash |
+| "Too many requests" when several people sign in at once | Requests pass through more than one proxy, so the app cannot tell visitors apart. Set `TRUSTED_PROXY_IPS` on `web` to your proxies' addresses or ranges — see [`.env.example`](../../.env.example) |
 | No "Sign in with SSO" button | The `web` log says why after the settings change (`OpenID Connect sign-in is off: …`): the issuer, client ID and secret are all needed, the issuer must be https, and it must be in `OIDC_ALLOWED_ISSUERS` when that is set |
 | SSO sign-in says the provider has not verified the address | The user's `email_verified` is false in Cognito; verify it there, then sign in again |
 | `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset; set the same value on both services |
