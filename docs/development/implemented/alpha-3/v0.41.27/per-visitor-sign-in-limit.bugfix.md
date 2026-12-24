@@ -46,7 +46,10 @@ one address gets more attempts. `PASSWORD_SIGN_IN_LIMIT` holds the number.
 - `resolveVisitorAddressSource` picks between the two sources.
 - `TRUSTED_PROXY_IPS` is a new optional variable on the web app. It is environment-only, for the reason ADR-042 gives for `PKI_TRUSTED_PROXY_IPS`.
 - `buildAuthRuntime` takes the environment instead of four values copied out of it.
-- `.env.example` and the AWS and Azure guides say when to set it.
+- `docker-compose.prod.yml` passes `TRUSTED_PROXY_IPS` to `web`; it lists its variables
+  one by one, so a value in `.env` alone would not have reached the app.
+- `.env.example`, `.env.min.example.prod` and the AWS, AWS Lambda, Azure and Railway
+  guides say when to set it, what to list, and when to leave it unset.
 
 ## Database & migrations
 

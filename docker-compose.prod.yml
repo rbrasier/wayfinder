@@ -98,6 +98,8 @@ services:
       # are all built from this, so the localhost default breaks a real host.
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set to the public origin, no trailing slash}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?generate with openssl rand -hex 32}
+      # Only for two or more proxies in front of this host; see .env.example.
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
     ports:
       - "${WEB_PORT:-3000}:3000"
     # Trust anchors for the built-in signature engine (ADR-069 §5): the CA

@@ -42,6 +42,9 @@ whole list — set these on both the `web` and `api` services and nothing else:
 | `SCHEDULER_TICK_SECRET` | Generate: `openssl rand -hex 32`. The same value on both services; without it scheduled sessions never fire |
 | `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` |
 
+Leave `TRUSTED_PROXY_IPS`, which other hosts need behind two or more proxies, unset:
+the app recognises Railway and reads each visitor's address from Railway's own header.
+
 **Object storage and the AI provider are not set here.** The administrator
 configures both in the setup wizard after the first deploy; it tests each
 connection before accepting it and stores the credentials encrypted in the
