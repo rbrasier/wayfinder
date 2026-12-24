@@ -5,6 +5,7 @@ import {
   oidcProviderFor,
   type Auth,
   type AuthMethod,
+  type CreateAuthOptions,
   type Database,
   type PkiEnvDefaults,
   type RuntimeConfigStore,
@@ -19,6 +20,17 @@ import {
   type ISystemSettingsRepository,
   type Result,
 } from "@wayfinder/domain";
+import type { ServerEnv } from "./env";
+
+type AuthEnv = Pick<
+  ServerEnv,
+  | "BETTER_AUTH_SECRET"
+  | "BETTER_AUTH_URL"
+  | "ADMIN_SEED_EMAIL"
+  | "ENTRA_AUTHORITY"
+  | "TRUSTED_PROXY_IPS"
+  | "RAILWAY_PROJECT_ID"
+>;
 
 interface PkiEnv {
   AUTH_METHOD: string;
@@ -132,10 +144,7 @@ export interface AuthRuntimeDependencies {
   readonly systemSettings: Pick<ISystemSettingsRepository, "get">;
   readonly emailSender: IEmailSender;
   readonly authMethod: AuthMethod;
-  readonly secret: string;
-  readonly baseURL: string;
-  readonly adminSeedEmail: string | undefined;
-  readonly entraAuthority: string | undefined;
+  readonly env: AuthEnv;
   // OIDC_ALLOWED_ISSUERS; null leaves the issuer to the admin.
   readonly oidcAllowedIssuers: readonly string[] | null;
   readonly logger: { warn: (message: string) => void };
@@ -147,6 +156,24 @@ export interface AuthRuntime {
   readonly passwordResetter: BetterAuthPasswordResetter;
   readonly sendPasswordResetEmail: SendPasswordResetEmail;
 }
+
+// Entries are not checked here: Better Auth ignores one that is not an address or
+// a range, and names it in the log.
+export const parseTrustedProxies = (raw: string | undefined): string[] =>
+  (raw ?? "").split(/[\s,]+/).filter((entry) => entry.length > 0);
+
+// Railway's edge puts two addresses in X-Forwarded-For, neither of them in a
+// documented range, but overwrites X-Real-IP with the visitor's own. An operator
+// who lists proxies has put something else in front, where X-Real-IP would be
+// that proxy's address, so the list wins.
+export const resolveVisitorAddressSource = (
+  env: Pick<AuthEnv, "TRUSTED_PROXY_IPS" | "RAILWAY_PROJECT_ID">,
+): Pick<CreateAuthOptions, "trustedProxies" | "clientIpHeader"> => {
+  const trustedProxies = parseTrustedProxies(env.TRUSTED_PROXY_IPS);
+  if (trustedProxies.length > 0) return { trustedProxies };
+  if (env.RAILWAY_PROJECT_ID) return { clientIpHeader: "x-real-ip" };
+  return {};
+};
 
 export const readRegistrationEnabled = async (
   systemSettings: Pick<ISystemSettingsRepository, "get">,
@@ -183,12 +210,13 @@ export const buildAuthRuntime = (dependencies: AuthRuntimeDependencies): AuthRun
       dependencies.logger.warn(`OpenID Connect sign-in is off: ${oidc.reason}.`);
     }
     return createAuth(dependencies.db, {
-      secret: dependencies.secret,
-      baseURL: dependencies.baseURL,
-      adminSeedEmail: dependencies.adminSeedEmail,
+      secret: dependencies.env.BETTER_AUTH_SECRET,
+      baseURL: dependencies.env.BETTER_AUTH_URL,
+      adminSeedEmail: dependencies.env.ADMIN_SEED_EMAIL,
       authMethod: dependencies.authMethod,
       authConfig,
-      entraAuthority: dependencies.entraAuthority,
+      entraAuthority: dependencies.env.ENTRA_AUTHORITY,
+      ...resolveVisitorAddressSource(dependencies.env),
       oidc: oidc.status === "on" ? oidc.provider : null,
       sessionRevocations: dependencies.sessionRevocations,
       isRegistrationEnabled: () => readRegistrationEnabled(dependencies.systemSettings),

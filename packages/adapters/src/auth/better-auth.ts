@@ -55,11 +55,23 @@ export interface CreateAuthOptions {
   // auth-config changes, and turning registration off has to apply at once.
   // Absent leaves sign-up ungated, for processes that serve no auth requests.
   readonly isRegistrationEnabled?: () => Promise<Result<boolean>>;
+  // Addresses or CIDR ranges of the proxies in front of the app. Better Auth
+  // believes a forwarded header with several addresses only when it can discount
+  // the proxies in it; otherwise every visitor shares one sign-in rate limit.
+  readonly trustedProxies?: readonly string[];
+  // A header the platform always overwrites with the visitor's address, read in
+  // place of X-Forwarded-For where the proxies' own addresses are not fixed.
+  readonly clientIpHeader?: string;
 }
 
 // One hour. Long enough to survive a mail queue and a distracted user, short
 // enough that a link left in an inbox stops working the same day.
 export const PASSWORD_RESET_TOKEN_TTL_SECONDS = 60 * 60;
+
+// Per visitor address. Better Auth's own default of 3 refuses the fourth person
+// to sign in from an office that shares one address; 20 is the burst the app's
+// own limiter allows by default (AUTH_RATE_LIMIT_BURST).
+export const PASSWORD_SIGN_IN_LIMIT = { window: 10, max: 20 } as const;
 
 export interface MicrosoftProviderOptions {
   readonly clientId: string;
@@ -175,6 +187,13 @@ export const createAuth = (db: Database, config: CreateAuthOptions): Auth => {
       database: {
         generateId: "uuid",
       },
+      ipAddress: {
+        trustedProxies: [...(config.trustedProxies ?? [])],
+        ...(config.clientIpHeader ? { ipAddressHeaders: [config.clientIpHeader] } : {}),
+      },
+    },
+    rateLimit: {
+      customRules: { "/sign-in/email": PASSWORD_SIGN_IN_LIMIT },
     },
     user: {
       modelName: "user",

@@ -184,6 +184,7 @@ smallest working set for a deployment, with each value explained. On AWS:
 | `WEB_BASE_URL` | The same origin (or the internal address the API reaches web on) | api |
 | `SCHEDULER_TICK_SECRET` | From Secrets Manager, same value on both | both |
 | `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` | web |
+| `TRUSTED_PROXY_IPS` | Leave unset behind the ALB alone. Needed if CloudFront or another proxy sits in front of it — see [§8](#8-front-it-with-an-alb) | web |
 | `WEB_PORT` / `API_PORT` | `3000` / `3001` (defaults) | web / api |
 
 Object storage and the AI provider are **normally configured in the setup
@@ -268,6 +269,14 @@ work with `FOR UPDATE SKIP LOCKED`, so concurrent ticks never double-fire.
   `SSE_HEARTBEAT_MS` (default 25 s), which is inside the ALB's 60 s default idle
   timeout. If you raise the heartbeat, raise the idle timeout to stay ahead of it.
 - Point a Route 53 record at the ALB, and use that hostname for `BETTER_AUTH_URL`.
+- **If CloudFront or another proxy sits in front of the ALB**, set
+  `TRUSTED_PROXY_IPS` on `web` to that proxy's addresses or CIDR ranges, separated
+  by commas. Sign-in attempts are limited per visitor address, and with two proxies
+  the app cannot tell which address is the visitor's until you say which are yours.
+  Unset, all visitors share one limit. For CloudFront, use the ranges in the managed
+  prefix lists `com.amazonaws.global.cloudfront.origin-facing` (IPv4) and
+  `com.amazonaws.global.ipv6.cloudfront.origin-facing` (IPv6), and refresh them
+  when AWS changes the lists. Do not list ranges your users connect from.
 
 ## 9. First login
 
@@ -337,6 +346,7 @@ first sign-in removes that account's password — see
 | `no pg_hba.conf entry … no encryption` | Add `?sslmode=require` to `DATABASE_URL` |
 | `type "vector" does not exist` | The migration could not create the extension — connect as the RDS master user, or run `CREATE EXTENSION vector;` by hand |
 | Sign-in redirects to `localhost:3000` | `BETTER_AUTH_URL` is unset or still the default — it must be the public origin, with no trailing slash |
+| "Too many requests" when several people sign in at once | The `web` log says `Rate limiting could not determine a client IP`: requests pass through more than one proxy, so the app cannot tell visitors apart. Set `TRUSTED_PROXY_IPS` on `web` — see [§8](#8-front-it-with-an-alb) |
 | No "Sign in with SSO" button | The `web` log says why after the settings change (`OpenID Connect sign-in is off: …`): the issuer, client ID and secret are all needed, the issuer must be https, and it must be in `OIDC_ALLOWED_ISSUERS` when that is set |
 | SSO sign-in says the provider has not verified the address | The user's `email_verified` is false in Cognito; verify it there, then sign in again |
 | `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset; set the same value on both services |

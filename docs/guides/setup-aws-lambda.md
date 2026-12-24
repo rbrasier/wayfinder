@@ -164,6 +164,7 @@ supply.
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | The IAM user's keys | Not the execution role |
 | `SCHEDULER_TICK_SECRET` | A shared secret | The same value on the web function and in the EventBridge connection |
 | `BETTER_AUTH_URL` | Your public origin | No trailing slash |
+| `TRUSTED_PROXY_IPS` | Normally unset | The stack does not set it. Needed on the web function only if its log says `Rate limiting could not determine a client IP` — see §8 |
 | `SETTINGS_ENCRYPTION_KEY` | 64 hex chars | `openssl rand -hex 32` |
 
 `RUN_MIGRATIONS_ON_START` does not apply here. It is read by the `start` script,
@@ -289,6 +290,7 @@ exception and must bypass it.
 | The local embeddings option is greyed out | Correct and expected. See §7 |
 | First request after idle is slow | Cold start. Provisioned concurrency on the web function trades cost for latency |
 | `cdk deploy` fails on a missing asset directory | `npm run build:web` was not run, so there is no OpenNext output to package |
+| "Too many requests" when several people sign in at once, and the web function log says `Rate limiting could not determine a client IP` | The app cannot tell visitors from proxies, so they share one sign-in limit. Add `TRUSTED_PROXY_IPS` to the web function's environment, listing your proxies' addresses or CIDR ranges. For CloudFront, use the ranges in the managed prefix lists `com.amazonaws.global.cloudfront.origin-facing` and `com.amazonaws.global.ipv6.cloudfront.origin-facing` |
 | Storage test fails with a signing or region error | Set `MINIO_PATH_STYLE=false` and `MINIO_REGION` to the bucket's region |
 
 ---
