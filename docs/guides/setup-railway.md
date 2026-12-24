@@ -49,9 +49,28 @@ database. Setting `MINIO_*` or a provider API key in the environment is an
 env-only install — a fallback for automated provisioning, documented in
 [`.env.example`](../../.env.example), not the normal path.
 
-## 4. Deploy
+## 4. Set the commands and deploy
 
-Push to `main` (or trigger a manual deploy). Railway builds and deploys both services.
+Both services build the same image from the repo's `Dockerfile`. The command
+decides what each one does, so set these under **Settings → Deploy**:
+
+| Service | Start command | Pre-deploy command |
+|---|---|---|
+| `web` | `/app/docker-entrypoint.sh web` | `/app/docker-entrypoint.sh migrate` |
+| `api` | `/app/docker-entrypoint.sh api` | — |
+
+**Do not skip the pre-deploy command.** The image sets
+`RUN_MIGRATIONS_ON_START=false`, so neither service creates the database tables
+on boot. Without it the app starts against an empty database and every query
+fails. Railway runs it before each `web` deploy, and a failed migration stops
+that deploy.
+
+Then push to `main` (or trigger a manual deploy). Railway builds and deploys both
+services. On the first deploy, `api` may log failed ticks until the migration
+finishes; they stop on their own.
+
+Check the `web` deploy log for `[migrate] Applied … migration(s)` before you
+continue.
 
 ## 5. First login and setup
 
@@ -80,8 +99,8 @@ email step.
 
 ## Upgrading
 
-Railway redeploys on push. When a release includes a migration, run it as its
-own step rather than letting a redeploy race it — see
+Railway redeploys on push. The `migrate` pre-deploy command from step 4 applies
+any new migrations before the new `web` version starts — see
 [`upgrading.md`](upgrading.md).
 
 ## If you would rather own one VM

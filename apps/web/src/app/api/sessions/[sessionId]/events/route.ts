@@ -57,7 +57,7 @@ async function handleGET(
     userId: principal.userId,
     isAdmin: canOverride,
     isApprover,
-    allowAutoEnrol: true,
+    hasInvite: false,
   });
   if (access.error) return new Response("Forbidden", { status: 403 });
 

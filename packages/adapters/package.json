@@ -90,7 +90,7 @@
     "@types/pg": "^8.11.10",
     "@vitest/coverage-v8": "^4.1.12",
     "ai": "^5.0.279",
-    "better-auth": "~1.7.14",
+    "better-auth": "~1.7.16",
     "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
     "langfuse": "^3.30.0",

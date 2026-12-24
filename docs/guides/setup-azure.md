@@ -297,7 +297,7 @@ may create the admin.
 
 ## Alternatives
 
-- **Azure App Service (Linux, Node 20)** avoids containers entirely: two web apps,
+- **Azure App Service (Linux, Node 24)** avoids containers entirely: two web apps,
   built by Oryx from a GitHub Actions workflow. Workable, but the pnpm workspace
   build needs a custom build command and you lose the single-image guarantee that
   `web` and `api` are the same code.

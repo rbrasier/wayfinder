@@ -42,6 +42,14 @@ describe("middleware — protected routes", () => {
     expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/login");
   });
 
+  it("keeps the query string of the page asked for, so an invite survives signing in", () => {
+    const response = middleware(buildRequest("/chats/abc?invite=123.sig"));
+    const location = new URL(response.headers.get("location") ?? "");
+
+    expect(location.searchParams.get("redirect")).toBe("/chats/abc?invite=123.sig");
+    expect(location.searchParams.get("invite")).toBeNull();
+  });
+
   it("allows access to a protected route when a session cookie is present", () => {
     // Session validity is checked server-side in the layout, not in middleware.
     const response = middleware(buildRequest("/chats", "any-token-value"));

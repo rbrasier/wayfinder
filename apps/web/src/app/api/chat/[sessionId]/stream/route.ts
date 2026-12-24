@@ -96,9 +96,8 @@ async function handlePOST(
   }
 
   // Authorise against the participants table, not knowledge of the URL (scaling
-  // wall #11). Opening the link auto-enrols the caller as a collaborator when the
-  // flow is visible to them; a viewer (or a revoked collaborator downgraded to
-  // viewer) may read but not send, and a non-visible flow is 403.
+  // wall #11). An invited collaborator was enrolled when they opened the link; a
+  // viewer (or a revoked collaborator downgraded to viewer) may read but not send.
   const accessResult = await container.useCases.resolveSessionAccess.execute({
     session,
     flow,
@@ -106,7 +105,7 @@ async function handlePOST(
     // Ownership override only (ADR-066 §4); flags below keep principal.isAdmin.
     isAdmin: await resolveCanOversee(container, principal),
     isApprover: false,
-    allowAutoEnrol: true,
+    hasInvite: false,
   });
   if (accessResult.error || !accessResult.data.canSend) {
     return new Response("You do not have permission to send in this session", { status: 403 });

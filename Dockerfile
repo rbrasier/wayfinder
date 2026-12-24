@@ -2,7 +2,7 @@
 
 # Not alpine. The local embeddings path pulls onnxruntime-node (ADR-017), a
 # glibc-linked native binary with no musl build.
-FROM node:20-bookworm-slim AS base
+FROM node:24-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN corepack enable
