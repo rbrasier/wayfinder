@@ -1,6 +1,6 @@
 import { toNextJsHandler } from "better-auth/next-js";
 import { getContainer } from "@/lib/container";
-import { clientIpFromHeaders, tooManyRequestsResponse } from "@/lib/rate-limit";
+import { tooManyRequestsResponse } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   const auth = await getContainer().getAuth();
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
 
   // Throttle auth POSTs (sign-in/up/out) per IP to blunt credential stuffing and
   // brute-force attempts. On a limiter failure, fail open — never lock auth out.
-  const ip = clientIpFromHeaders(request.headers);
+  const ip = container.getVisitorAddress(request.headers);
   const decision = await container.services.authRateLimiter.consume(`auth:${ip}`);
   if (!decision.error && !decision.data.allowed) {
     return tooManyRequestsResponse(decision.data.retryAfterMs);

@@ -174,6 +174,15 @@ const serverEnvSchema = z.object({
   // accounts by verified email, so whoever picks the issuer decides whose email
   // claims are believed. Unset allows any https issuer.
   OIDC_ALLOWED_ISSUERS: z.string().optional(),
+  // The proxies in front of the app, as addresses or CIDR ranges (comma or
+  // whitespace separated). Needed once there is more than one: without it the
+  // visitor's address cannot be told apart from a proxy's, and every visitor
+  // shares one sign-in rate limit. Env-only, because whoever sets it decides
+  // whose word about a visitor's address is believed.
+  TRUSTED_PROXY_IPS: z.string().optional(),
+  // Set by Railway on every deployment, never by hand: how the app knows that
+  // Railway's edge is what sits in front of it.
+  RAILWAY_PROJECT_ID: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

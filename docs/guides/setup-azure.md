@@ -178,6 +178,7 @@ smallest working set for a deployment, with each value explained. On Azure:
 | `WEB_BASE_URL` | The same origin, or the web app's internal Container Apps FQDN | api |
 | `SCHEDULER_TICK_SECRET` | Key Vault reference, same value on both | both |
 | `ADMIN_SEED_EMAIL` | Optional — pre-fills and binds the admin email on `/setup` | web |
+| `TRUSTED_PROXY_IPS` | Leave unset with Container Apps ingress alone. Needed if Front Door or another proxy sits in front of it — see [§8](#8-ingress-tls-and-entra-sign-in) | web |
 | `WEB_PORT` / `API_PORT` | `3000` / `3001` (defaults) | web / api |
 
 Object storage and the AI provider are **normally configured in the setup
@@ -250,6 +251,13 @@ full upgrade sequence.
   `SSE_HEARTBEAT_MS` (default 25 s), which is inside the Container Apps ingress
   idle timeout. If you front it with Front Door, keep the heartbeat below that
   origin timeout too.
+- **If Front Door or another proxy sits in front of the ingress**, set
+  `TRUSTED_PROXY_IPS` on `web` to that proxy's addresses or CIDR ranges, separated
+  by commas. Sign-in attempts are limited per visitor address, and with two proxies
+  the app cannot tell which address is the visitor's until you say which are yours.
+  Unset, all visitors share one limit. For Front Door, use the ranges in the
+  `AzureFrontDoor.Backend` service tag, and refresh them when Azure changes the tag.
+  Do not list ranges your users connect from.
 - **Entra ID sign-in** is supported natively. Register an application, add the
   redirect URI `${BETTER_AUTH_URL}/api/auth/callback/microsoft` under the Web
   platform, and either configure it in **Admin → Configuration → Authentication**
@@ -318,6 +326,7 @@ may create the admin.
 | Container exits immediately with a `SETTINGS_ENCRYPTION_KEY` error | The value must be 64 hex chars or a base64-encoded 32-byte value — `openssl rand -hex 32` |
 | `no pg_hba.conf entry … no encryption` | Add `?sslmode=require` to `DATABASE_URL` |
 | Sign-in redirects to `localhost:3000` | `BETTER_AUTH_URL` is unset or still the default — it must be the public origin, with no trailing slash |
+| "Too many requests" when several people sign in at once | The `web` log says `Rate limiting could not determine a client IP`: requests pass through more than one proxy, so the app cannot tell visitors apart. Set `TRUSTED_PROXY_IPS` on `web` — see [§8](#8-ingress-tls-and-entra-sign-in) |
 | Entra sign-in fails on redirect | The app registration is missing `${BETTER_AUTH_URL}/api/auth/callback/microsoft` as a Web redirect URI |
 | `Scheduler enabled but not started` in the api log | `SCHEDULER_TICK_SECRET` is unset; set the same value on both apps |
 | Scheduled sessions fire only sometimes | The api app is scaling to zero — set its min replicas to 1 |

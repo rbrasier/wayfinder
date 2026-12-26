@@ -1,6 +1,5 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { clientIpFromHeaders } from "@/lib/rate-limit";
 import { publicProcedure, router } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 
@@ -26,7 +25,7 @@ export const bootstrapRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const ip = clientIpFromHeaders(ctx.headers);
+      const ip = ctx.container.getVisitorAddress(ctx.headers);
       const decision = await ctx.container.services.authRateLimiter.consume(`bootstrap:${ip}`);
       if (decision.error) throw toTrpcError(decision.error);
       if (!decision.data.allowed) {

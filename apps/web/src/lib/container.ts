@@ -552,16 +552,13 @@ const build = () => {
     sessionRevocations,
   );
 
-  const { getAuth, passwordResetter, sendPasswordResetEmail } = buildAuthRuntime({
+  const { getAuth, getVisitorAddress, passwordResetter, sendPasswordResetEmail } = buildAuthRuntime({
     db,
     runtimeConfig,
     systemSettings,
     emailSender,
     authMethod,
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
-    adminSeedEmail: env.ADMIN_SEED_EMAIL,
-    entraAuthority: env.ENTRA_AUTHORITY,
+    env,
     oidcAllowedIssuers,
     logger,
     sessionRevocations,
@@ -636,6 +633,7 @@ const build = () => {
     env,
     db,
     getAuth,
+    getVisitorAddress,
     oidcAllowedIssuers,
     pkiCertAdapter,
     logger,

@@ -14,6 +14,7 @@ import { oidcOAuthConfig, type OidcProviderOptions } from "./oidc-provider";
 import { applyEntraPrecedence } from "./entra-precedence";
 import { userInfoFromIdToken } from "./entra-user-info";
 import { enforceSessionConcurrency } from "./session-concurrency";
+import { ipAddressOptions, type VisitorAddressSource } from "./visitor-address";
 import type { SessionRevocationRegistry } from "./session-revocation";
 
 // PKI is deliberately absent: certificate sign-in is decided by the runtime
@@ -31,7 +32,7 @@ export interface PasswordResetEmailRequest {
   readonly expiryMinutes: number;
 }
 
-export interface CreateAuthOptions {
+export interface CreateAuthOptions extends VisitorAddressSource {
   readonly secret: string;
   readonly baseURL: string;
   readonly adminSeedEmail: string | undefined;
@@ -60,6 +61,11 @@ export interface CreateAuthOptions {
 // One hour. Long enough to survive a mail queue and a distracted user, short
 // enough that a link left in an inbox stops working the same day.
 export const PASSWORD_RESET_TOKEN_TTL_SECONDS = 60 * 60;
+
+// Per visitor address. Better Auth's own default of 3 refuses the fourth person
+// to sign in from an office that shares one address; 20 is the burst the app's
+// own limiter allows by default (AUTH_RATE_LIMIT_BURST).
+export const PASSWORD_SIGN_IN_LIMIT = { window: 10, max: 20 } as const;
 
 export interface MicrosoftProviderOptions {
   readonly clientId: string;
@@ -175,6 +181,10 @@ export const createAuth = (db: Database, config: CreateAuthOptions): Auth => {
       database: {
         generateId: "uuid",
       },
+      ipAddress: ipAddressOptions(config),
+    },
+    rateLimit: {
+      customRules: { "/sign-in/email": PASSWORD_SIGN_IN_LIMIT },
     },
     user: {
       modelName: "user",
