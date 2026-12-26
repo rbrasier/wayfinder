@@ -14,6 +14,7 @@ import { oidcOAuthConfig, type OidcProviderOptions } from "./oidc-provider";
 import { applyEntraPrecedence } from "./entra-precedence";
 import { userInfoFromIdToken } from "./entra-user-info";
 import { enforceSessionConcurrency } from "./session-concurrency";
+import { ipAddressOptions, type VisitorAddressSource } from "./visitor-address";
 import type { SessionRevocationRegistry } from "./session-revocation";
 
 // PKI is deliberately absent: certificate sign-in is decided by the runtime
@@ -31,7 +32,7 @@ export interface PasswordResetEmailRequest {
   readonly expiryMinutes: number;
 }
 
-export interface CreateAuthOptions {
+export interface CreateAuthOptions extends VisitorAddressSource {
   readonly secret: string;
   readonly baseURL: string;
   readonly adminSeedEmail: string | undefined;
@@ -55,13 +56,6 @@ export interface CreateAuthOptions {
   // auth-config changes, and turning registration off has to apply at once.
   // Absent leaves sign-up ungated, for processes that serve no auth requests.
   readonly isRegistrationEnabled?: () => Promise<Result<boolean>>;
-  // Addresses or CIDR ranges of the proxies in front of the app. Better Auth
-  // believes a forwarded header with several addresses only when it can discount
-  // the proxies in it; otherwise every visitor shares one sign-in rate limit.
-  readonly trustedProxies?: readonly string[];
-  // A header the platform always overwrites with the visitor's address, read in
-  // place of X-Forwarded-For where the proxies' own addresses are not fixed.
-  readonly clientIpHeader?: string;
 }
 
 // One hour. Long enough to survive a mail queue and a distracted user, short
@@ -187,10 +181,7 @@ export const createAuth = (db: Database, config: CreateAuthOptions): Auth => {
       database: {
         generateId: "uuid",
       },
-      ipAddress: {
-        trustedProxies: [...(config.trustedProxies ?? [])],
-        ...(config.clientIpHeader ? { ipAddressHeaders: [config.clientIpHeader] } : {}),
-      },
+      ipAddress: ipAddressOptions(config),
     },
     rateLimit: {
       customRules: { "/sign-in/email": PASSWORD_SIGN_IN_LIMIT },

@@ -70,6 +70,8 @@ Operators are responsible for the environment around the app. At minimum:
 - Set a strong, unique `BETTER_AUTH_SECRET` and `SETTINGS_ENCRYPTION_KEY`
   (`openssl rand -hex 32`); never reuse the examples.
 - Serve only over TLS; restrict `PKI_TRUSTED_PROXY_IPS` to your real proxies.
+- Let visitors reach `web` only through your proxy or load balancer, never directly
+  on its own port. Rate limits count visitors by the address that proxy adds.
 - Set `ADMIN_SEED_EMAIL` before first run and remove/lock the seed path after the
   first admin is established.
 - Scope object-storage (S3/MinIO) credentials to the app's bucket and enable
