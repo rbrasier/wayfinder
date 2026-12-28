@@ -1,0 +1,160 @@
+# PRD — A2A Agents as an Option on the AI Task
+
+- **Status**: Draft — awaiting `/doc-review`
+- **Date**: 2026-12-28
+- **Author**: rbrasier
+- **Originator**: johntooth
+- **Target version**: 0.42.0 (bump: MINOR — new feature and schema change)
+- **Base branch**: `main`
+- **Issue**: rbrasier/wayfinder#450
+- **Phase doc**: `docs/development/to-be-implemented/a2a-agent-tasks.phase.md`
+- **ADR**: ADR-071
+
+## 1. Problem
+
+Teams are building their own AI agents and publishing them over A2A
+(Agent2Agent). In an underwriting flow, Wayfinder can run the internal checks
+and call data services, but it cannot hand the fraud check to the agent the risk
+area owns. The only route is to wrap the agent in an n8n workflow, which leaves
+no register of approved agents and no answer kept as the agent's own.
+
+## 2. Users / Personas
+
+- **Administrator** — decides which agents flows may call, and holds their
+  sign-in details.
+- **Flow author (Power User)** — picks an agent for a step, chooses what it is
+  sent and which fields must come back.
+- **Operator** (for example an underwriter) — runs the flow, and answers if the
+  agent asks a question.
+- **Reviewer** — supplies the result when the agent cannot.
+- **Agent owner** (for example the risk area) — builds and changes the agent
+  without touching Wayfinder.
+
+## 3. Goals
+
+- An author can set an AI task to be done by a registered agent, with no code.
+- The chosen agent is always called, and its answer is stored as returned, not
+  reworded or rescored by Wayfinder's model.
+- A task may take from seconds to days without holding a chat turn open.
+- When an agent asks a question or fails, a named person deals with it in the
+  same chat.
+- A reviewer can see what was sent, what came back, when, and who or what
+  supplied the result.
+- Agents classed as external can never be sent anything by a flow.
+
+## 4. Non-goals
+
+- External or third-party agents.
+- Agents as tools inside a conversational step or an AI task.
+- Wayfinder acting as an A2A agent for others to call.
+- Exchanging files with an agent, the gRPC transport, streaming, or agents
+  calling Wayfinder back.
+- Choosing a branch automatically after the step.
+- Fixing how existing MCP and n8n steps behave after a failure or at a branch.
+
+## 5. Key entities
+
+| Entity | Lives in | New / existing | Notes |
+| ------ | -------- | -------------- | ----- |
+| `Agent` | `packages/domain/src/entities/agent.ts` | new | Admin-registered agent; secrets never on the entity |
+| `AgentTask` | `packages/domain/src/entities/agent-task.ts` | new | One attempt at one step: state, deadline, exchange, result |
+| `AiTaskNodeConfig` | `packages/domain/src/entities/flow-node.ts` | existing | Gains `performer`; absent means Wayfinder's AI |
+| `StepOutputField` | `packages/domain/src/entities/session-step-output.ts` | existing | Gains optional `suppliedBy` |
+
+## 6. User stories
+
+1. As an administrator, I can register an agent by its address, check it
+   responds, class it as internal or external and disable it, so that only
+   approved agents are used.
+2. As a flow author, I can choose an agent for an AI task and pick the inputs it
+   receives, so that nothing else about the case is shared.
+3. As an operator, I can answer an agent's question in the chat, so that its work
+   carries on.
+4. As a reviewer, I can type the result in the chat when the agent fails, check
+   the fields and confirm them, so that the run is not stuck.
+5. As a reviewer, I can retry the agent or stop the run instead.
+6. As an auditor, I can tell an agent's result from a person's.
+
+## 7. Pages / surfaces affected
+
+- `/admin/agents` — new: list, add, edit, test and disable.
+- `/flows/[id]/config` — AI task editor: who does the task, agent picker, time
+  limit.
+- `/chats/[sessionId]` — waiting state, question and reply, result entry and
+  confirmation, result card.
+- `POST /api/internal/scheduler/tick` (web) — sends, checks and finishes agent
+  tasks.
+- tRPC: `agent.*` (admin and author list) and `agentTask.*` (person actions) —
+  added.
+
+## 8. Database changes
+
+| Table | Change | Prefix valid? |
+| ----- | ------ | ------------- |
+| `admin_agents` | NEW | yes (`admin_`) |
+| `job_agent_tasks` | NEW | yes (`job_`) |
+
+New members of existing JSON columns (`performer`, `suppliedBy`) need no
+migration.
+
+## 9. Architectural decisions
+
+- Introduces **ADR-071**.
+- Builds on ADR-062 (classification, encrypted sign-in, audit), ADR-065 (AI task,
+  reviewer, run driver), ADR-049 (flow export) and ADR-020 (step outputs).
+
+## 10. Acceptance criteria
+
+- [ ] An AI task saved before this release runs exactly as it did.
+- [ ] An agent step whose agent completes with every required field filled and
+      valid stores those values unchanged, with `suppliedBy.kind = "agent"`, and
+      the run moves on. No model call is made for the result.
+- [ ] The message sent holds only the instruction, the picked inputs and the
+      expected output fields. An agent step cannot be saved with "everything the
+      run knows".
+- [ ] Publishing is refused for a flow that names an external, disabled or
+      missing agent.
+- [ ] An agent reclassified as external or disabled while a task waits is sent
+      nothing further, and the step goes to its reviewer.
+- [ ] When the agent asks a question, the named person's reply reaches it word
+      for word, under the same agent task.
+- [ ] In a manual run the operator is asked; in an unattended run the reviewer
+      is asked and notified.
+- [ ] A failed, refused, cancelled or timed-out task, or a completed one with a
+      required field missing or invalid, waits for the reviewer.
+- [ ] A reviewer's typed result is stored only after they confirm the fields, with
+      `suppliedBy.kind = "person"` and their user ID.
+- [ ] Nobody but the named person can reply or enter a result. A reviewer who is
+      not a participant gains no other ability to send in that chat.
+- [ ] Retry starts a new attempt; stop cancels the session. Both are audited.
+- [ ] Two overlapping scheduler ticks send a task's message once. If Wayfinder
+      stops mid-send, the message is not sent again and a person is asked.
+- [ ] A failed agent step in an unattended run is never re-sent by the stalled-run
+      sweep.
+- [ ] At a branch after the step, the run waits for a person to choose the path.
+- [ ] A request to a cloud metadata address, or one answered with a redirect, is
+      refused.
+- [ ] Every message sent to an agent has a `core_audit_log` row.
+- [ ] No agent secret appears in an API response, log line or audit row.
+
+## 11. Out of scope / future work
+
+- External agents, with per-agent limits on which fields they may receive.
+- Agents as tools in conversational steps and AI tasks.
+- Push updates from agents, file exchange and gRPC.
+- Handing a waiting question or result to a different person.
+- Rule-based branching on a field's value (for example fraud score over 80).
+
+## 12. Risks / open questions
+
+- **Reviewer access.** Approvers can only read a chat today. The new permission
+  is limited to the open agent task's named person (ADR-071 §6).
+- **Duplicate work.** A repeated call could cost money or act twice. ADR-071 §4
+  prefers asking a person over sending again.
+- **Untrusted text.** An agent's answer reaches later AI steps. It is size-capped
+  and labelled as data.
+- **Protocol range.** A2A 1.0 is the target and 0.3 is accepted through the
+  SDK's compatibility layer. Real agents may vary in how they return data, so
+  the build needs a check against at least one non-SDK agent.
+- **Test runs.** As with MCP and n8n steps today, a flow test run calls the real
+  agent. The editor says so.
