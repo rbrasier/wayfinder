@@ -184,3 +184,8 @@ Found by reading the code while planning; not reproduced. Each needs a `/bugfix`
    but no `runError` is set, so the stalled-run sweep can run the step again.
 2. When such a step succeeds at a branch, the pending entry is cleared without
    parking the run, so the sweep can run it again.
+3. `RunAiTaskNode` does not pass the trigger inputs when it resolves picked inputs, so
+   a trigger input picked on an AI task reaches Wayfinder's own AI blank. The agent
+   path passes them.
+4. Importing or duplicating a flow does not update the step ids inside
+   `inputFieldValues`, so a picked input from an earlier step still names the old step.

@@ -42,17 +42,20 @@ tables, so existing rows are untouched and no `data-impact` line is needed.
 
 ## Tests
 
-Unit tests in domain, application and web; adapter tests against a real Postgres and
-an A2A server built with the SDK, on protocol 1.0 and 0.3. No e2e spec: nothing here
+Unit tests in domain, application and web; adapter tests against an A2A server built
+with the SDK, on protocol 1.0 and 0.3. No e2e spec: nothing here
 falls in the six groups of `docs/guides/e2e-test-policy.md`.
 
 Also run by hand in a production build, against a protocol 1.0 JSON-RPC agent written
 in Python without an SDK: register and test, a finished answer, a question and reply,
-and a refusal followed by a result entered in the chat.
+and a refusal followed by a result entered in the chat. Concurrent claims were checked
+by hand against Postgres 16: 16 workers, 40 rounds, no task claimed twice.
 
 ## Known limitations
 
 - Answers are noticed on the scheduler tick, so they can take up to about a minute.
+- The claim query is checked automatically only as SQL text; there is no live-database
+  test of it in the suite.
 - No streaming, push notifications or files.
 - The hand test covered JSON-RPC on 1.0 only, on one machine and with a bearer token.
   It has not been tried against an agent another organisation runs.
