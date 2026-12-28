@@ -1,6 +1,8 @@
 # ADR-046 — The Container Image Is the Distribution Unit
 
-- **Status**: Proposed (scoped by `container-distribution.prd.md`)
+- **Status**: Proposed (scoped by `container-distribution.prd.md`). §1 is partly
+  superseded by ADR-071: the full image is still the default, and a `-ui` image is
+  published beside it
 - **Date**: 2026-08-04
 - **Builds on**: ADR-017 (embedding providers — the native-binary constraint on
   the base image), ADR-019 (in-app scheduler) and ADR-033 §6 (extraction worker)

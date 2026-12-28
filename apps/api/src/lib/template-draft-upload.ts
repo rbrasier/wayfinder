@@ -31,7 +31,7 @@ const problemWith = (file: File): string | null => {
 export const readUploadedExamples = async (
   formData: FormData,
 ): Promise<{ data: UploadedExamples; error?: undefined } | { data?: undefined; error: ExampleUploadFailure }> => {
-  const files = formData.getAll("files").filter((entry): entry is File => entry instanceof File);
+  const files = formData.getAll("files").filter((entry) => entry instanceof File);
 
   if (files.length === 0) return failure("Add at least one example document.");
   if (files.length > MAX_EXAMPLE_COUNT) return failure(`Upload up to ${MAX_EXAMPLE_COUNT} examples at a time.`);

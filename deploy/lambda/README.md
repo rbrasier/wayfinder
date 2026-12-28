@@ -31,14 +31,18 @@ Two consequences follow, and both are obligations rather than conveniences:
 ```
 handlers/
   container.ts          one api container per execution environment
-  api.ts                buildApp(container) behind serverless-express
+  backend.ts            the application, answering the UI function as a stream
+  stream-through-server.ts  passes an answer on as it is written
+  api.ts                buildApp(container) behind serverless-express, for webhooks
   tick.ts               shared tick logic — registers the job, then ticks
   tick-extraction.ts    ExtractionWorker.tick()
+  tick-scheduler.ts     one scheduler tick, run in the function itself
   tick-retention.ts     RetentionWorker.tick()
   migrate.ts            the ADR-047 migrate command, one-shot
 infra/
   app.ts                    CDK app; every input names existing infrastructure
   wayfinder-lambda-stack.ts functions, schedules, RDS Proxy, CloudFront
+open-next.config.ts         makes the UI function stream its answers
 ```
 
 Handlers import the repo's own code through relative paths, deliberately: `tsc`
@@ -86,20 +90,21 @@ database.
 
 - The handlers compile against the current `container.ts` — the drift check.
 - The stack synthesises, and its shape is asserted: response streaming on the
-  web Function URL, the RDS Proxy, hosted embeddings pinned on every function,
-  `MINIO_PATH_STYLE=false`, the schedule expressions, the scheduler's API
-  destination, and the CloudFront behaviours.
-- **Every handler bundles.** Synth runs esbuild over all four, so a dependency
-  that cannot be bundled fails the build rather than the deployment.
+  UI and backend Function URLs, a UI function with no credential, the RDS Proxy, hosted embeddings pinned on every function,
+  `MINIO_PATH_STYLE=false`, the schedule expressions, and the CloudFront
+  behaviours.
+- **Every handler bundles, and every bundle loads** under the runtime's Node.js. A
+  bundle can be built without an error and still fail on its first line.
 - The handlers run against a real Postgres: the migrate handler applies the full
   schema and is idempotent, both tick handlers register their job and record a
-  run in `job_registry`, and the api handler answers a Function URL request
-  through Express.
+  run in `job_registry`, a scheduler tick completes, the backend handler answers a
+  signed request and refuses an unsigned one, and the api handler answers a Function
+  URL request through Express.
 
 **Not proven here — a real deployment is the only way:**
 
-- `pdf-parse` reads its own package files at *runtime*. Synth proves it bundles;
-  only an invocation proves it resolves.
+- That the OpenNext build of the UI starts and streams. Checked by hand for 0.42.0, by
+  running the built bundle under Node.js; no job repeats it.
 - Cold-start latency, and whether response streaming survives CloudFront
   end-to-end.
 - RDS Proxy behaviour under concurrency, and the connection budget.

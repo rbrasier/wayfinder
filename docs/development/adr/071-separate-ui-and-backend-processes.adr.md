@@ -1,12 +1,12 @@
 # ADR-071 — The Backend Lives in `apps/api`; the UI Holds No Credentials
 
-- **Status**: Proposed (scoped by `frontend-backend-separation.prd.md`)
+- **Status**: Accepted (scoped by `frontend-backend-separation.prd.md`)
 - **Date**: 2026-12-28
 - **Builds on**: ADR-001 (hexagonal architecture), ADR-047 (migrations as an
   explicit command)
-- **Partly supersedes, if accepted**: ADR-046 §1 — "one image" stops being the
+- **Partly supersedes**: ADR-046 §1 — "one image" stops being the
   only artefact. The full image remains the default
-- **Amends, if accepted**: ADR-012 (server-side prefetching keeps its pattern but
+- **Amends**: ADR-012 (server-side prefetching keeps its pattern but
   calls the backend over HTTP), ADR-056 (Lambda becomes a split deployment)
 
 ## Context
@@ -136,6 +136,10 @@ published under the same version by the same job.
 - Combined and split must both be smoke-tested in CI.
 - `web` in combined mode runs two Node processes and needs more memory. Stage 1
   measures how much, and `upgrading.md` states it.
+
+- **The session event stream on Lambda still needs an always-on container**, and that
+  container runs the full image in combined mode. CloudFront sends it browsers' requests
+  directly, and only a UI can sign a request to a bare backend.
 
 ## Alternatives considered
 

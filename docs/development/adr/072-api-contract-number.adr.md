@@ -1,6 +1,6 @@
 # ADR-072 — A Contract Number Decides Whether UI and Backend Are Compatible
 
-- **Status**: Proposed (scoped by `frontend-backend-separation.prd.md`)
+- **Status**: Accepted (scoped by `frontend-backend-separation.prd.md`)
 - **Date**: 2026-12-28
 - **Builds on**: ADR-071 (separate UI and backend processes)
 

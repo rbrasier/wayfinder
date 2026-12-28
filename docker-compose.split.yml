@@ -1,0 +1,122 @@
+# Wayfinder with its UI and its backend apart: only the UI is published, and it
+# holds none of the backend's credentials and has no route to the database.
+#
+# For most installs docker-compose.prod.yml is the right file, and simpler. Choose
+# this one when policy says that nothing facing users may reach the data (ADR-071).
+#
+#   cp .env.min.example.prod .env      # fill in the secrets, and UI_BACKEND_SECRET
+#   docker compose -f docker-compose.split.yml up -d
+#
+# Everything here is on one host, which shows the shape. To put the two halves on
+# separate hosts, run `ui` on one and the rest on the other, and give BACKEND_URL
+# an https:// address: the UI passes on each visitor's session.
+#
+# Moving from docker-compose.prod.yml: the project and volume names are the same, so
+# the data is too. Run `docker compose -f docker-compose.prod.yml down` first (never
+# with -v). Going back is the same in reverse.
+
+name: wayfinder
+
+x-backend-environment: &backend-environment
+  NODE_ENV: production
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/wayfinder
+  SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?generate with openssl rand -hex 32}
+  SCHEDULER_TICK_SECRET: ${SCHEDULER_TICK_SECRET:?generate with openssl rand -hex 32}
+  RUN_MIGRATIONS_ON_START: "false"
+  MINIO_ENDPOINT: storage
+  MINIO_PORT: "9000"
+  MINIO_USE_SSL: "false"
+  MINIO_PATH_STYLE: "true"
+  MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+  MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+  MINIO_BUCKET: ${MINIO_BUCKET:-wayfinder-documents}
+
+services:
+  ui:
+    image: ghcr.io/rbrasier/wayfinder:${WAYFINDER_VERSION:?set the version; the UI and the backend must match}-ui
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:3001
+      UI_BACKEND_SECRET: ${UI_BACKEND_SECRET:?generate with openssl rand -hex 32}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    networks: [application]
+    stop_grace_period: 30s
+
+  backend:
+    image: ghcr.io/rbrasier/wayfinder:${WAYFINDER_VERSION:?set the version; the UI and the backend must match}
+    command: ["api"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      storage:
+        condition: service_healthy
+    environment:
+      <<: *backend-environment
+      API_PORT: "3001"
+      UI_BACKEND_SECRET: ${UI_BACKEND_SECRET:?generate with openssl rand -hex 32}
+      # The address people type, which is the UI's.
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set to the public origin, no trailing slash}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?generate with openssl rand -hex 32}
+      # Only for two or more proxies in front of the UI; see .env.example.
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+    # The first network also gives it the way out to the AI provider and mail.
+    networks: [application, data]
+    volumes:
+      - ./trust:/app/trust:ro
+    # Long enough for a running chat turn to finish when the backend is replaced.
+    stop_grace_period: 30s
+
+  migrate:
+    image: ghcr.io/rbrasier/wayfinder:${WAYFINDER_VERSION:?set the version; the UI and the backend must match}
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *backend-environment
+    networks: [data]
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: wayfinder
+    networks: [data]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wayfinder"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # As in docker-compose.prod.yml, which explains it.
+  storage:
+    image: chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882
+    restart: unless-stopped
+    command: server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -s3 -s3.port=9000 -master.volumeSizeLimitMB=1024 -volume.max=0 -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+    networks: [data]
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+networks:
+  application:
+  # No way in or out of the host: only the backend and migrations reach it.
+  data:
+    internal: true
+
+volumes:
+  postgres-data:
+  seaweedfs-data:

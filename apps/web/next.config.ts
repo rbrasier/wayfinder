@@ -16,6 +16,9 @@ const readAppVersion = (): string => {
 const config: NextConfig = {
   reactStrictMode: true,
   typedRoutes: true,
+  // For the UI-only image: a build that carries just the files the UI loads. Every
+  // other target runs `next start` or packages the ordinary build.
+  output: process.env.WAYFINDER_UI_IMAGE === "true" ? "standalone" : undefined,
   experimental: {
     // `next dev` keeps server-side responses across edits, even uncached ones, so a
     // page would go on showing the backend's old answer after a change to it.

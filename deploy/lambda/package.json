@@ -10,7 +10,7 @@
     "test": "vitest run",
     "audit": "npm audit --audit-level=high",
     "cdk": "cdk",
-    "build:web": "cd ../../apps/web && npx open-next build",
+    "build:web": "cd ../../apps/web && open-next build --config-path ../../deploy/lambda/open-next.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {

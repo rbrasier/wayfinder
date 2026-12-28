@@ -1,6 +1,8 @@
 # ADR-056 — Lambda Is a Second Deployment Topology, Not a Replacement
 
-- **Status**: Proposed (scoped by `lambda-deployment-target.phase.md`)
+- **Status**: Proposed (scoped by `lambda-deployment-target.phase.md`). Amended by
+  ADR-071: the web function becomes a UI function without credentials and a backend
+  function, and the scheduler tick becomes a function
 - **Date**: 2026-09-05
 - **Builds on**: ADR-046 (the container image is the distribution unit — the
   artefact this ADR declines to replace), ADR-047 (migrations as an explicit

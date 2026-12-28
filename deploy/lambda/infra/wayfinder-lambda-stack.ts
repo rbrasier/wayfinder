@@ -51,7 +51,7 @@ export interface WayfinderLambdaStackProps extends StackProps {
   readonly documentsBucketName: string;
   /** Secret holding the application environment: auth keys, provider keys. */
   readonly applicationSecretArn: string;
-  /** Shared secret the scheduler tick endpoint checks (SCHEDULER_TICK_SECRET). */
+  /** Shared secret the scheduler tick checks (SCHEDULER_TICK_SECRET). */
   readonly schedulerTickSecretArn: string;
   /** Public origin of the deployment, e.g. https://wayfinder.example.com. */
   readonly publicBaseUrl: string;
@@ -138,6 +138,12 @@ export class WayfinderLambdaStack extends Stack {
         format: nodejs.OutputFormat.ESM,
         target: "node22",
         externalModules: EXCLUDED_FROM_BUNDLE,
+        // Bundled ESM has no `require`, which several inlined CommonJS dependencies call
+        // as they load. Without it every function fails on its first invocation.
+        banner: [
+          "import { createRequire as __createRequire } from 'node:module';",
+          "const require = __createRequire(import.meta.url);",
+        ].join(" "),
         tsconfig: join(here, "..", "tsconfig.json"),
       },
     } satisfies Partial<nodejs.NodejsFunctionProps>;
@@ -156,20 +162,49 @@ export class WayfinderLambdaStack extends Stack {
     //
     // A turn runs to roughly 300s, so nothing here may sit on API Gateway's 30s
     // cap; the web function is fronted by a Function URL instead (phase §6).
-    const webFunction = new lambda.Function(this, "WebFunction", {
-      runtime: lambda.Runtime.NODEJS_22_X,
-      code: lambda.Code.fromAsset(join(openNextOutput, "server-functions", "default")),
-      handler: "index.handler",
-      vpc,
-      securityGroups: [lambdaSecurityGroup],
+    //
+    // It holds no credential: the UI reaches the backend function below with a signed
+    // request and nothing else (ADR-071 §2). The key is made here and appears only in
+    // these two functions' configuration, so there is nothing for an operator to copy.
+    const uiBackendSecret = new secretsmanager.Secret(this, "UiBackendSecret", {
+      description: "Signs the UI function's requests to the backend function",
+      generateSecretString: { passwordLength: 64, excludePunctuation: true },
+    });
+    const uiBackendSecretValue = uiBackendSecret.secretValue.unsafeUnwrap();
+
+    const backendFunction = new nodejs.NodejsFunction(this, "BackendFunction", {
+      ...defaults,
+      entry: join(handlersDirectory, "backend.ts"),
       memorySize: 2048,
       timeout: Duration.seconds(300),
       environment: {
         ...sharedEnvironment,
+        UI_BACKEND_SECRET: uiBackendSecretValue,
         DATABASE_LISTEN_URL_SECRET_ARN: props.databaseListenUrlSecretArn,
       },
     });
-    grantSecrets(webFunction);
+    grantSecrets(backendFunction);
+
+    // Reachable from outside like any Function URL, and useless there: every address
+    // under /api refuses a request the UI did not sign.
+    const backendFunctionUrl = backendFunction.addFunctionUrl({
+      authType: lambda.FunctionUrlAuthType.NONE,
+      invokeMode: lambda.InvokeMode.RESPONSE_STREAM,
+    });
+
+    // Outside the VPC: it talks to the backend's public address and to nothing in here.
+    const webFunction = new lambda.Function(this, "WebFunction", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      code: lambda.Code.fromAsset(join(openNextOutput, "server-functions", "default")),
+      handler: "index.handler",
+      memorySize: 1024,
+      timeout: Duration.seconds(300),
+      environment: {
+        NODE_ENV: "production",
+        BACKEND_URL: backendFunctionUrl.url,
+        UI_BACKEND_SECRET: uiBackendSecretValue,
+      },
+    });
 
     const webFunctionUrl = webFunction.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
@@ -246,31 +281,27 @@ export class WayfinderLambdaStack extends Stack {
       targets: [new targets.LambdaFunction(retentionTick)],
     });
 
-    // The scheduler needs no function of its own: the firing logic already lives
-    // behind an HTTP endpoint on the web app, secret-protected, so EventBridge
-    // POSTs it directly rather than through a Lambda that would only forward
-    // the call (phase §4.2).
-    const schedulerTickSecret = secretsmanager.Secret.fromSecretCompleteArn(
-      this,
-      "SchedulerTickSecret",
-      props.schedulerTickSecretArn,
-    );
-    const schedulerConnection = new events.Connection(this, "SchedulerTickConnection", {
-      authorization: events.Authorization.apiKey(
-        "x-scheduler-secret",
-        schedulerTickSecret.secretValue,
-      ),
-      description: "Authenticates the scheduled tick against the web app's internal endpoint",
+    // One tick fires due schedules and then runs queued document generation, so it gets
+    // as long as a function can have.
+    const schedulerTick = new nodejs.NodejsFunction(this, "SchedulerTickFunction", {
+      ...defaults,
+      entry: join(handlersDirectory, "tick-scheduler.ts"),
+      memorySize: 1024,
+      timeout: Duration.minutes(15),
+      environment: {
+        ...sharedEnvironment,
+        SCHEDULER_TICK_SECRET: secretsmanager.Secret.fromSecretCompleteArn(
+          this,
+          "SchedulerTickSecret",
+          props.schedulerTickSecretArn,
+        ).secretValue.unsafeUnwrap(),
+      },
     });
-    const schedulerDestination = new events.ApiDestination(this, "SchedulerTickDestination", {
-      connection: schedulerConnection,
-      endpoint: `${props.publicBaseUrl}/api/internal/scheduler/tick`,
-      httpMethod: events.HttpMethod.POST,
-    });
+    grantSecrets(schedulerTick);
 
     new events.Rule(this, "SchedulerTickRule", {
       schedule: events.Schedule.rate(Duration.minutes(1)),
-      targets: [new targets.ApiDestination(schedulerDestination)],
+      targets: [new targets.LambdaFunction(schedulerTick)],
     });
 
     const staticAssetsBucket = new s3.Bucket(this, "StaticAssetsBucket", {

@@ -51,6 +51,15 @@ RUN if [ "$VENDOR_EMBEDDINGS_MODEL" = "true" ]; then \
 # been proven by building and running. Size is the cost; a broken image is not.
 
 
+# ── The UI alone (ADR-071 §6) ─────────────────────────────────────────────────
+# Next.js collects just the files the UI loads, so what is not needed is not there
+# to be removed. `public` and the browser's files have to be added by hand.
+FROM build AS ui-build
+RUN rm -rf apps/web/.next && WAYFINDER_UI_IMAGE=true pnpm --filter @wayfinder/web build
+RUN cd apps/web/.next && cp -r static standalone/apps/web/.next/static \
+  && if [ -d ../public ]; then cp -r ../public standalone/apps/web/public; fi
+
+
 # ── Built-in signing engines (ADR-069) ───────────────────────────────────────
 # The DSS signature engine jar, the same one the standalone sidecar runs.
 FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS dss-build
@@ -71,10 +80,8 @@ RUN jlink \
       --output /jre
 
 
-# The -slim image: Wayfinder without the built-in engines, for installs that
-# sign with attestation or drawn signatures only, or that point at external
-# engines (`docker build --target runtime-slim`, published as `:<version>-slim`).
-FROM base AS runtime-slim
+# What every published image shares.
+FROM base AS runtime-base
 ENV NODE_ENV=production
 
 # Only the final stage's labels reach the published image. `image.source` is the
@@ -85,6 +92,39 @@ LABEL org.opencontainers.image.source="https://github.com/rbrasier/wayfinder"
 LABEL org.opencontainers.image.description="Wayfinder — an AI-guided workflow agent for document-heavy processes"
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 
+# The upstream node image lags Debian's security fixes, and the npm CLI it
+# bundles carries its own vulnerable dependency tree (tar, minimatch, glob, …).
+# Nothing here runs npm — the entrypoint runs node — so it goes rather than being
+# patched. Both are what the Trivy gate in CI and publish would otherwise block
+# on. SECURITY_REFRESH (CI passes today's date) busts the layer cache daily, so a
+# cached upgrade never outlives Debian's next fix.
+ARG SECURITY_REFRESH
+RUN apt-get update --error-on=any \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
+
+# The -ui image: the UI process of a split deployment and nothing of the backend
+# (`docker build --target runtime-ui`, published as `:<version>-ui`). It runs with
+# BACKEND_URL and UI_BACKEND_SECRET, and refuses to start holding any credential
+# of the backend's (ADR-071).
+FROM runtime-base AS runtime-ui
+COPY --from=ui-build --chown=node:node /app/apps/web/.next/standalone /app
+COPY --chown=node:node apps/web/src/launcher/*.mjs /app/apps/web/src/launcher/
+COPY --chown=node:node scripts/with-root-env.sh /app/scripts/
+COPY --chown=node:node docker-entrypoint.sh VERSION /app/
+EXPOSE 3000
+USER node
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["web"]
+
+
+# The -slim image: Wayfinder without the built-in engines, for installs that
+# sign with attestation or drawn signatures only, or that point at external
+# engines (`docker build --target runtime-slim`, published as `:<version>-slim`).
+FROM runtime-base AS runtime-slim
+
 # Migrations are a deployment's own step, not a side effect of web boot. Both
 # cloud guides and docker-compose.prod.yml run the `migrate` command first.
 ENV RUN_MIGRATIONS_ON_START=false
@@ -93,23 +133,12 @@ ENV RUN_MIGRATIONS_ON_START=false
 # ended up. Tell it explicitly rather than have it guess.
 ENV MIGRATIONS_DIR=/app/packages/adapters/drizzle
 
-# The upstream node image lags Debian's security fixes, and the npm CLI it
-# bundles carries its own vulnerable dependency tree (tar, minimatch, glob, …).
-# Nothing here runs npm — the entrypoint uses pnpm via corepack — so it goes
-# rather than being patched. Both are what the Trivy gate in CI and publish
-# would otherwise block on. SECURITY_REFRESH (CI passes today's date) busts the
-# layer cache daily, so a cached upgrade never outlives Debian's next fix.
-ARG SECURITY_REFRESH
-RUN apt-get update --error-on=any \
-  && apt-get upgrade -y --no-install-recommends \
-  && rm -rf /var/lib/apt/lists/* \
-  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
-
 # The app writes into /app at runtime (the embeddings cache when the model is
 # not vendored), so the unprivileged user owns it.
 COPY --from=build --chown=node:node /app /app
 
-# web, api. Only web is normally published; the api takes almost no ingress.
+# web, api. Only web is normally published. In a split deployment the api serves the
+# application too, to the UI alone.
 EXPOSE 3000 3001
 
 # Not root: a compromised web or api process would otherwise own the container.

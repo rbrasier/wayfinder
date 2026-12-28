@@ -108,7 +108,8 @@ framework it's talking to.
 packages/domain        entities + port interfaces. Zero external imports, relative imports only.
 packages/application   use cases. Imports @wayfinder/domain and @wayfinder/shared only — no frameworks, no ORMs, no AI SDKs.
 packages/adapters       implements domain ports — Drizzle, Vercel AI SDK, LangGraph.js, Langfuse, Better Auth.
-apps/web / apps/api    imports @wayfinder/application and @wayfinder/adapters only. Wiring lives in lib/container.ts.
+apps/api               the backend. Imports @wayfinder/application and @wayfinder/adapters only. Wiring lives in lib/container.ts.
+apps/web               the UI. Reaches the backend over HTTP. No adapters, except their telemetry entry point.
 ```
 
 This is enforced by ESLint and `validate.sh`, not just convention — a PR

@@ -1,6 +1,6 @@
 # PRD — Frontend / Backend Separation
 
-- **Status**: Draft — planning only; neither the build nor the merge is approved
+- **Status**: Built in 0.42.0; the merge is the maintainer's decision
 - **Date**: 2026-12-28
 - **Author**: rbrasier
 - **Target version**: 0.42.0 (bump: MINOR — new deployment capability; no schema change). Release line `alpha-4`, base branch `main`

@@ -75,9 +75,15 @@ if (backend) {
   await once(child, "message");
 }
 
-const nextCommand = createRequire(import.meta.url).resolve("next/dist/bin/next");
-supervisor.start("UI", process.execPath, [nextCommand, mode, "-p", ui.WEB_PORT || "3000"], {
+// The UI-only image holds a build that serves itself, and no Next.js command.
+const selfServing = existsSync(`${webDirectory}server.js`);
+const port = ui.WEB_PORT || "3000";
+const uiArguments = selfServing
+  ? ["server.js"]
+  : [createRequire(import.meta.url).resolve("next/dist/bin/next"), mode, "-p", port];
+supervisor.start("UI", process.execPath, uiArguments, {
   cwd: webDirectory,
-  env: ui,
+  // Containers set HOSTNAME to their own name, and server.js would listen on only that.
+  env: selfServing ? { ...ui, PORT: port, HOSTNAME: "0.0.0.0" } : ui,
   stdio: "inherit",
 });

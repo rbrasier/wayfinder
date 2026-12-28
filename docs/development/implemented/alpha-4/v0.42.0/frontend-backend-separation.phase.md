@@ -267,6 +267,20 @@ user's data.
 - **Version:** bump `VERSION` and `package.json` to 0.42.0, and move this doc to
   `implemented/alpha-4/v0.42.0/`.
 
+**Settled while building:**
+
+- The Lambda event stream service keeps running the full image, not the backend alone:
+  CloudFront sends it browsers' requests directly, and a bare backend answers only a UI.
+- The scheduler tick on Lambda is a function that runs the endpoint's code itself.
+- `docker-compose.prod.yml` is unchanged, so the existing stack smoke test *is* the
+  0.41.x compose test. It now also checks that both services stop when asked.
+- The image starts `node` directly. A package manager in between does not reliably pass on the
+  stop signal.
+- On Lambda, no function could load: bundled CommonJS packages call `require`, which
+  does not exist there, and `pdf-parse` needs a native library at import. Both are
+  fixed, and a test now loads every bundle. The UI bundle did not stream either, and
+  now does.
+
 ---
 
 ## Before merging

@@ -202,6 +202,10 @@ jobs:
             exit 1
           fi
 
+      # docker-compose.prod.yml is, service for service and variable for variable, the
+      # file 0.41 installs already run. That is what makes this the test that an
+      # upgrade needs no change to it (ADR-071): a change here that needs a new
+      # variable or service breaks every existing install.
       - name: Bring the stack up
         # Deliberately not `--wait`: the migrate service runs to completion and
         # exits, which `--wait` treats as a service that failed to stay up. The
@@ -262,9 +266,47 @@ jobs:
           echo "$LOGS" | grep -q "scheduler heartbeat started" || { echo "scheduler did not start"; exit 1; }
           echo "$LOGS" | grep -q "extraction worker started" || { echo "extraction worker did not start"; exit 1; }
 
+      # Docker kills what is still running 10 seconds after asking it to stop. An exit
+      # code of 137 means the signal never reached the process that needed it.
+      - name: Assert both services stop when asked
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.prod.yml stop web api
+          for service in web api; do
+            CODE=$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose -f docker-compose.prod.yml ps -aq "$service")")
+            [ "$CODE" = "0" ] || { echo "$service exited $CODE"; exit 1; }
+          done
+
       - name: Tear down
         if: always()
         run: docker compose -f docker-compose.prod.yml down -v
+
+      # The -ui image and the split deployment (ADR-071).
+      - name: Build -ui image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime-ui
+          push: false
+          load: true
+          tags: |
+            wayfinder:ci-ui
+            ghcr.io/rbrasier/wayfinder:ci-ui
+          build-args: SECURITY_REFRESH=${{ steps.refresh.outputs.date }}
+          cache-from: type=gha
+
+      - name: Scan -ui image for CVEs (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: wayfinder:ci-ui
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+          skip-setup-trivy: true
+
+      - name: Smoke-test the split deployment
+        run: ./scripts/smoke-split-deployment.sh ci
 
       # The -slim image (ADR-069 §3): the same layers minus the built-in
       # signing engines. Built from the cache the default build just filled.
@@ -303,7 +345,7 @@ jobs:
       # loaded, so the two tags' numbers were not comparable.
       - name: Report image sizes
         run: |
-          for tag in ci ci-slim; do
+          for tag in ci ci-slim ci-ui; do
             SIZE=$(docker run --rm --entrypoint sh "wayfinder:$tag" -c 'du -sxm / 2>/dev/null | cut -f1')
             echo "wayfinder:$tag unpacked size: ${SIZE} MiB"
           done

@@ -40,6 +40,10 @@ heartbeat POSTs the web app's internal tick endpoint at `WEB_BASE_URL`. So `api`
 needs egress to `web`, not ingress from the internet — unless you use the n8n
 callback webhook (`/v1/webhooks`), which is the one route an outside caller hits.
 
+**Keeping credentials off the user-facing service.** `web` holds the database, storage
+and provider credentials. If your policy forbids that, run it as two services instead —
+see [split-deployment.md](split-deployment.md).
+
 ---
 
 ## 2. Get the container image
@@ -261,8 +265,7 @@ work with `FOR UPDATE SKIP LOCKED`, so concurrent ticks never double-fire.
 - Internet-facing ALB, HTTPS listener on 443 with an ACM certificate, HTTP
   redirecting to HTTPS.
 - Target group → the `web` service on port 3000.
-- Health check path `/`, success codes `200-399` — the root redirects to sign-in
-  when unauthenticated. There is no dedicated health route on `web`; the `api`
+- Health check path `/healthz`, which says that the UI is running. The `api`
   service has `GET /health`, which reports the system health of Postgres and
   storage if you expose it internally for monitoring.
 - Chat responses stream over Server-Sent Events. The app sends a keepalive every
