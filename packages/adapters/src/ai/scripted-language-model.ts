@@ -22,7 +22,7 @@ import {
  * happens. Specs asserting on that server-side behaviour had no way to control
  * it, so they were parked behind env vars CI never sets.
  *
- * Wired in `apps/web/src/lib/container.ts` under TEST_AUTH_BYPASS only, inside
+ * Wired in `apps/api/src/lib/container.ts` under TEST_AUTH_BYPASS only, inside
  * the same quota/usage/tracing decorator chain as the real adapter, so the
  * governance paths stay under test rather than being bypassed along with the
  * provider.

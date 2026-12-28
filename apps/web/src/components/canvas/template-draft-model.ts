@@ -1,10 +1,10 @@
 import type { DraftEvidence } from "@wayfinder/domain";
-import type { AnnotationDraft } from "@/lib/template-annotation";
+import type { AnnotationDraft } from "@wayfinder/domain";
 import {
   MAX_EXAMPLE_COUNT,
   MAX_EXAMPLE_FILE_SIZE,
   MAX_EXAMPLES_TOTAL_SIZE,
-} from "@/lib/template-draft-limits";
+} from "@wayfinder/shared";
 import { saveBlockedReason, type EditableRow } from "./template-annotation-model";
 
 // The example path's steps (ADR-070). `reupload` and `reference` are the same

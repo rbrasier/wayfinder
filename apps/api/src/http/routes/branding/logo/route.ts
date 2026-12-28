@@ -1,0 +1,79 @@
+import { BRANDING_LOGO_MAX_BYTES, type DomainError } from "@wayfinder/domain";
+import { getContainer } from "#api/lib/container";
+import { withPrincipal } from "#api/lib/with-principal";
+import { toPublicBranding } from "@wayfinder/domain";
+
+// The install logo (ADR-061 §4). GET is public because the sign-in page shows
+// it to people who are not signed in yet. It serves the one key the branding
+// config names and never takes a key from the request.
+
+const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+
+export async function GET(request: Request): Promise<Response> {
+  const container = getContainer();
+  const branding = await container.runtimeConfig.getBrandingConfig();
+  if (!branding.logo) return new Response(null, { status: 404 });
+
+  const stored = await container.objectStorage.get(branding.logo.key);
+  if (stored.error) return new Response(null, { status: 404 });
+
+  // Only a URL naming the current version may be cached forever; any other
+  // request could be answered with a logo that is later replaced.
+  const requestedVersion = new URL(request.url).searchParams.get("v");
+  const isCurrentVersion = requestedVersion === String(branding.logo.version);
+
+  return new Response(new Uint8Array(stored.data), {
+    status: 200,
+    headers: {
+      "Content-Type": branding.logo.mimeType,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cache-Control": isCurrentVersion ? IMMUTABLE_CACHE : "no-cache",
+    },
+  });
+}
+
+// Built per call: a Response body can only be consumed once.
+const forbidden = (): Response => Response.json({ error: "Forbidden" }, { status: 403 });
+
+const errorResponse = (error: DomainError): Response =>
+  Response.json(
+    { error: error.message },
+    { status: error.code === "VALIDATION_FAILED" ? 400 : 500 },
+  );
+
+export async function POST(request: Request): Promise<Response> {
+  return withPrincipal(request, async (principal) => {
+    if (!principal.isAdmin) return forbidden();
+
+    const formData = await request.formData();
+    const file = formData.get("file");
+    if (!(file instanceof Blob)) {
+      return Response.json({ error: "Choose an image to upload." }, { status: 400 });
+    }
+    if (file.size > BRANDING_LOGO_MAX_BYTES) {
+      return Response.json({ error: "The logo must be 512 KB or smaller." }, { status: 400 });
+    }
+
+    const container = getContainer();
+    const content = Buffer.from(await file.arrayBuffer());
+    const result = await container.useCases.uploadBrandingLogo.execute(content, principal.userId);
+    if (result.error) return errorResponse(result.error);
+
+    container.runtimeConfig.invalidateBranding();
+    return Response.json(toPublicBranding(result.data));
+  });
+}
+
+export async function DELETE(request: Request): Promise<Response> {
+  return withPrincipal(request, async (principal) => {
+    if (!principal.isAdmin) return forbidden();
+
+    const container = getContainer();
+    const result = await container.useCases.removeBrandingLogo.execute(principal.userId);
+    if (result.error) return errorResponse(result.error);
+
+    container.runtimeConfig.invalidateBranding();
+    return Response.json(toPublicBranding(result.data));
+  });
+}

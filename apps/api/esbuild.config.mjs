@@ -25,7 +25,7 @@ const nativeOrUnbundlable = [
 
 await build({
   external: nativeOrUnbundlable,
-  entryPoints: ["src/index.ts", "src/cli/migrate.ts"],
+  entryPoints: ["src/index.ts", "src/backend.ts", "src/cli/migrate.ts"],
   outdir: "dist",
   bundle: true,
   platform: "node",

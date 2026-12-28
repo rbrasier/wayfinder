@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { BrandName, BrandTile } from "@/components/branding/brand-mark";
 import { brandMarkView } from "@/components/branding/brand-mark-model";
-import { getContainer } from "@/lib/container";
-import { toPublicBranding } from "@/lib/public-branding";
+import { getContainer } from "@wayfinder/api/lib/container";
+import { toPublicBranding } from "@wayfinder/domain";
 
 // The brand sits above the card so an unauthenticated screen — the first thing
 // a new user ever sees — is identifiably this install without the app shell.

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { createServerTrpcContext } from "@/server/server-context";
-import { canOpenAdminPath, firstAdminHref, type AdminViewer } from "./admin-areas";
+import { createServerTrpcContext } from "@/lib/server-context";
+import { canOpenAdminPath, firstAdminHref, type AdminViewer } from "@wayfinder/domain";
 
 // Each admin page calls this with its own path (ADR-066 §4). The admin layout
 // cannot do it: it does not re-render on navigation between sibling pages.

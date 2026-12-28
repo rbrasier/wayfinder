@@ -89,6 +89,9 @@ importers:
       '@huggingface/transformers':
         specifier: ^4.2.0
         version: 4.2.0(@types/node@25.9.0)
+      '@trpc/server':
+        specifier: ^11.0.0-rc.500
+        version: 11.17.0(typescript@5.9.3)
       '@wayfinder/adapters':
         specifier: workspace:*
         version: link:../../packages/adapters
@@ -101,6 +104,12 @@ importers:
       '@wayfinder/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      ai:
+        specifier: ^5.0.279
+        version: 5.0.283(zod@4.6.7)
+      better-auth:
+        specifier: '>=1.7.16 <1.8.0'
+        version: 1.7.31(@opentelemetry/api@1.9.0)(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@opentelemetry/api@1.9.0)(@types/pg@8.20.0)(kysely@0.28.17)(postgres@3.4.9))(next@15.5.29(@opentelemetry/api@1.9.0)(@types/node@25.9.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(vitest@4.1.12)
       cors:
         specifier: ^2.8.5
         version: 2.8.6
@@ -122,6 +131,9 @@ importers:
       postgres:
         specifier: ^3.4.0
         version: 3.4.9
+      superjson:
+        specifier: ^2.2.1
+        version: 2.2.6
       zod:
         specifier: '>=4.6.6 <5'
         version: 4.6.7
@@ -219,6 +231,9 @@ importers:
       '@wayfinder/adapters':
         specifier: workspace:*
         version: link:../../packages/adapters
+      '@wayfinder/api':
+        specifier: workspace:*
+        version: link:../api
       '@wayfinder/application':
         specifier: workspace:*
         version: link:../../packages/application
@@ -246,9 +261,6 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@opentelemetry/api@1.9.0)(@types/pg@8.20.0)(kysely@0.28.17)(postgres@3.4.9)
-      jose:
-        specifier: ^6.2.3
-        version: 6.2.3
       lucide-react:
         specifier: ^0.452.0
         version: 0.452.0(react@19.2.6)
@@ -520,6 +532,9 @@ importers:
 
   packages/shared:
     dependencies:
+      jose:
+        specifier: ^6.2.3
+        version: 6.2.3
       zod:
         specifier: '>=4.6.6 <5'
         version: 4.6.7
@@ -8314,7 +8329,7 @@ snapshots:
       obug: 2.1.1
       std-env: 4.1.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.9.0))
+      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@25.9.0)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@25.9.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.9.0))
 
   '@vitest/expect@4.1.12':
     dependencies:

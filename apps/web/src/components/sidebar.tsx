@@ -50,7 +50,7 @@ import { authClient } from "@/lib/auth-client";
 import { signOutDestination } from "@/lib/sign-out-destination";
 import { ViewAsUserDialog } from "@/components/impersonation/view-as-user-dialog";
 import type { PermissionKey } from "@wayfinder/domain";
-import { canOpenAdminArea, canOpenAdminPath, firstAdminHref, type AdminViewer } from "@/lib/admin-areas";
+import { canOpenAdminArea, canOpenAdminPath, firstAdminHref, type AdminViewer } from "@wayfinder/domain";
 import { usePermissions } from "@/lib/use-permissions";
 import { trpc } from "@/trpc/client";
 import { staleDocumentsMessage } from "./settings/embeddings-provider-state";

@@ -10,7 +10,7 @@ import {
   readContract,
   sealVisitorHeaders,
 } from "@wayfinder/shared";
-import type { UiCallerSigner } from "./ui-caller-token";
+import type { UiCallerSigner } from "@wayfinder/shared/ui-caller-token";
 
 export interface ForwarderOptions {
   readonly backendUrl: string;

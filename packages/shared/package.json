@@ -9,6 +9,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./ui-caller-token": {
+      "types": "./src/ui-caller-token.ts",
+      "default": "./src/ui-caller-token.ts"
     }
   },
   "scripts": {
@@ -17,6 +21,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "jose": "^6.2.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

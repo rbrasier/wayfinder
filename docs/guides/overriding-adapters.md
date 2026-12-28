@@ -14,7 +14,7 @@ Most adapters accept a config object. Pass custom options at construction time
 in `lib/container.ts`:
 
 ```typescript
-// apps/web/src/lib/container.ts
+// apps/api/src/lib/container.ts
 import { createAdapters } from "@wayfinder/adapters";
 
 const adapters = createAdapters(db, {

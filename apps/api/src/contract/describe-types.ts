@@ -11,7 +11,13 @@ export interface TypeProbe {
 const OPAQUE_NAMES: ReadonlySet<string> = new Set([
   "Date", "Buffer", "Uint8Array", "ArrayBuffer", "Blob", "File", "FormData", "ReadableStream", "URL", "Error",
 ]);
-const CONTAINER_NAMES: ReadonlySet<string> = new Set(["Promise", "Map", "Set", "ReadonlyMap", "ReadonlySet", "AsyncIterable"]);
+const CONTAINER_NAMES: ReadonlySet<string> = new Set([
+  "Promise", "Map", "Set", "ReadonlyMap", "ReadonlySet", "AsyncIterable", "AsyncIterableIterator", "AsyncGenerator",
+]);
+
+// The compiler names a symbol-keyed member `__@iterator@123`, where the number depends
+// on how many files it read first.
+const nameOf = (property: ts.Symbol): string => property.name.replace(/^(__@.+)@\d+$/, "$1");
 
 const createProbeProgram = (probe: TypeProbe): ts.Program => {
   const options = { ...probe.compilerOptions, noEmit: true, skipLibCheck: true };
@@ -76,7 +82,7 @@ class TypeWriter {
     const properties = this.checker.getPropertiesOfType(type).map((property) => {
       const optional = property.flags & ts.SymbolFlags.Optional ? "?" : "";
       const propertyType = this.checker.getTypeOfSymbolAtLocation(property, this.location);
-      return `${property.name}${optional}: ${this.write(propertyType, `${path}.${property.name}`)}`;
+      return `${nameOf(property)}${optional}: ${this.write(propertyType, `${path}.${property.name}`)}`;
     });
     const indexes = this.checker
       .getIndexInfosOfType(type)

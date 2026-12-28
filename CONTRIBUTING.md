@@ -133,7 +133,7 @@ that violates it won't pass checks. The rules that matter most day to day:
 
 1. Write `my-executor.test.ts` before `my-executor.ts`
 2. Export it from `packages/adapters/src/node-executors/index.ts`
-3. Wire it into `apps/web/src/lib/container.ts`
+3. Wire it into `apps/api/src/lib/container.ts`
 
 **Adding a domain port**
 

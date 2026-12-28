@@ -20,6 +20,7 @@ const config: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: readAppVersion(),
   },
   transpilePackages: [
+    "@wayfinder/api",
     "@wayfinder/domain",
     "@wayfinder/application",
     "@wayfinder/adapters",

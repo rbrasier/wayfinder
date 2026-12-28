@@ -83,9 +83,9 @@ export async function clearAiScript(page: Page, sessionId?: string): Promise<voi
  * entry matches, the stub returns a schema-shaped default, and the reply comes
  * back empty.
  *
- *   CHAT_TURN     apps/web/src/app/api/chat/[sessionId]/stream/execute-turn.ts:151
- *   BRANCH_CHOICE apps/web/src/app/api/chat/[sessionId]/stream/execute-turn.ts:199
- *   CHAT_TITLE    apps/web/src/app/api/chat/[sessionId]/stream/session-title.ts
+ *   CHAT_TURN     apps/api/src/http/routes/chat/[sessionId]/stream/execute-turn.ts:151
+ *   BRANCH_CHOICE apps/api/src/http/routes/chat/[sessionId]/stream/execute-turn.ts:199
+ *   CHAT_TITLE    apps/api/src/http/routes/chat/[sessionId]/stream/session-title.ts
  */
 export const CHAT_TURN = "chat-turn";
 export const BRANCH_CHOICE = "chat-branch-choice";

@@ -6,7 +6,7 @@ import { requireSeedFixtures } from "./helpers/seed";
 //
 // Runs in CI (.github/workflows/e2e.yml) against a full stack — excluded from
 // the vitest unit run. Uses the seeded fixture in
-// apps/web/src/lib/e2e-fixtures.ts:
+// apps/api/src/lib/e2e-fixtures.ts:
 //
 //   seedForkFlow — "Request Intake" forks into "Standard Purchase" and
 //     "Procurement Approval", with no branch rules on either edge. That is the

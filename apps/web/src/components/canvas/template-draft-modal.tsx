@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { AnnotationRow } from "@/lib/template-annotation";
+import type { AnnotationRow } from "@wayfinder/domain";
 import { AnnotationReference } from "./annotation-reference";
 import { FieldConfigModal } from "./field-row";
 import { lineToModel, modelToLine, withType, type FieldModel, type FieldRowType } from "./field-row-model";

@@ -18,7 +18,7 @@ export async function register() {
 
     if (process.env.NODE_ENV === "production") {
       // Lazy import to keep the container out of the development bundle too.
-      const { getContainer } = await import("@/lib/container");
+      const { getContainer } = await import("@wayfinder/api/lib/container");
 
       const persist = (err: unknown, source: string) => {
         try {
@@ -47,7 +47,7 @@ export async function register() {
     // graph while still making the quick-start link visible before the startup
     // log scrolls past.
     try {
-      const { emitSetupLink } = await import("@/lib/setup-link");
+      const { emitSetupLink } = await import("@wayfinder/api/lib/setup-link");
       await emitSetupLink();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

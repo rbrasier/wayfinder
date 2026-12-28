@@ -1,5 +1,5 @@
 import type { SessionStatus } from "@wayfinder/domain";
-import { canOpenAdminPath, type AdminViewer } from "@/lib/admin-areas";
+import { canOpenAdminPath, type AdminViewer } from "@wayfinder/domain";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

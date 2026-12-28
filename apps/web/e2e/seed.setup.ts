@@ -34,7 +34,7 @@ setup('seed e2e fixtures', async ({ request }) => {
   expect(
     missing,
     `Seed response is missing ${missing.length} id(s): ${missing.join(', ')}. ` +
-      `Add them to SeedResult in apps/web/src/lib/e2e-fixtures.ts, or drop them ` +
+      `Add them to SeedResult in apps/api/src/lib/e2e-fixtures.ts, or drop them ` +
       `from SEED_FIXTURE_KEYS if the fixture is gone.`,
   ).toEqual([]);
 

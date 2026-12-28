@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { IMPERSONATION_COOKIE_NAME, type ResolvedSession } from "@wayfinder/adapters";
-import { getContainer } from "./container";
+import { getContainer } from "@wayfinder/api/lib/container";
 
 export interface ServerPrincipal {
   // Distinguishes "never signed in" from "session no longer resolves", which the

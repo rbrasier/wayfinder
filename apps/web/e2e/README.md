@@ -64,7 +64,7 @@ wayfinder/
 ```
 
 The seed fixtures themselves are defined in
-`apps/web/src/lib/e2e-fixtures.ts`, not here — they run inside the app so they
+`apps/api/src/lib/e2e-fixtures.ts`, not here — they run inside the app so they
 go through the same repositories the product uses.
 
 ---
@@ -251,7 +251,7 @@ await clearAiScript(page, sessionId);
   script and taking the server path cannot come apart.
 
 The stub is `ScriptedLanguageModel` in `packages/adapters`, swapped for the real
-adapter in `apps/web/src/lib/scripted-llm.ts` when `TEST_AUTH_BYPASS=true` and
+adapter in `apps/api/src/lib/scripted-llm.ts` when `TEST_AUTH_BYPASS=true` and
 `USE_REAL_AI` is not `true`. It sits *inside* the quota/usage/tracing decorator
 chain, so governance stays under test rather than being bypassed along with the
 provider. Clear a session's script in `afterEach` — the stub is process-wide and

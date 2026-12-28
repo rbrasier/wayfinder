@@ -11,7 +11,7 @@
  *   packages/domain/src/entities/flow-export-*.test.ts
  *   packages/adapters/src/flows/zip-flow-archive.test.ts
  *   packages/application/src/use-cases/flow/flow-portability.test.ts
- *   apps/web/src/app/api/flows/**\/route.test.ts
+ *   apps/api/src/http/routes/flows/**\/route.test.ts
  *
  * The export tests depend on the seeded flows' template and context-document
  * objects actually existing in MinIO. They did not — the fixture files wrote

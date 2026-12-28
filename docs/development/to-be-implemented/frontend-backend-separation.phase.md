@@ -30,9 +30,9 @@ net, and run in both modes from stage 4.
 | Today in `apps/web/src` | Goes to |
 | --- | --- |
 | `server/` (tRPC routers, context, gates) | `apps/api/src/trpc/` |
-| `app/api/**/route.ts` (31 files, including 6 test-only and 1 dev-only) | `apps/api/src/http/` |
-| `lib/container*.ts`, `lib/env.ts` | merged into `apps/api/src/container*` and `env.ts` |
-| `lib/automation`, `lib/scheduler`, server-side `lib/chat` | `apps/api/src/` |
+| `app/api/**/route.ts` (31 files, including 6 test-only and 1 dev-only) | `apps/api/src/http/routes/`, with the same folder names |
+| `lib/container*.ts`, `lib/env.ts` | `apps/api/src/lib/`, beside the worker's own container |
+| `lib/automation`, `lib/scheduler`, server-side `lib/chat` | `apps/api/src/lib/` |
 | `lib/setup-link.ts`, startup seeding | `apps/api` startup |
 | Components, pages, `trpc/`, browser-side `lib/` | stay |
 | Pure helpers used by both, e.g. `admin-areas`, `public-branding`, `template-annotation` | `packages/shared`, or `packages/domain` if they are business rules |
@@ -40,9 +40,12 @@ net, and run in both modes from stage 4.
 Sizes on 0.41.29, excluding `.test.ts` files: `server/` about 7,500 lines, `lib/`
 about 8,800 (part of which stays), `app/api/` about 4,900.
 
-The merge of the two containers is the riskiest part of the move. `apps/web`'s is
-797 lines and `apps/api`'s is 414, and they wire some of the same services
-differently. Each difference is listed and resolved deliberately.
+**The two containers were not merged.** The plan was to merge them, and called it the
+riskiest part of the move, because they wire some of the same services differently.
+Nothing needed it: `lib/container.ts` moved unchanged and serves the application, and
+`container.ts` still serves the workers, health and webhooks. A process that does both
+opens both connection pools, which is the total an install opens today. Merging them
+is worth doing on its own, where a difference in behaviour would be easy to see.
 
 ---
 
@@ -169,23 +172,28 @@ a nested domain type changes, and does not when a comment or component does.
 
 ## Stage 3 — Move the backend
 
-In this order, in one commit for the whole stage, so that a stage can be undone alone:
+In one commit for the whole stage, so that a stage can be undone alone: shared
+helpers, container and environment, tRPC routers, every route, and the test-only and
+dev-only routes with their existing production guards. Files keep their names, so
+review and forward-merges can follow the renames.
 
-1. Shared helpers out of `apps/web/src/lib`.
-2. Containers and environment merged.
-3. tRPC routers.
-4. Document, flow, synthesise, approval and branding routes.
-5. Sign-in, impersonation and signing callback.
-6. Chat, uploads and events (completing stage 1).
-7. Flow triggers, scheduler tick, automation.
-8. Test-only and dev-only routes, keeping their existing production guards.
-
-Moves are kept separate from edits, so review and forward-merges can follow renames.
+`apps/web` still serves everything itself at the end of this stage, in process, by
+re-exporting the moved routes. Stage 4 replaces that with the forwarder.
 
 Also in this stage: per-route body limits (the existing 1 MB JSON parser must not
 read application bodies first), no permissive CORS on application routes, exit on
 uncaught errors after logging, and shutdown that closes event streams and lets
 running turns finish up to a deadline.
+
+**Settled while building:**
+
+- An uncaught exception ends the backend. An unhandled rejection is recorded and does
+  not, as today: one failed background promise should not end every open turn.
+- The per-route body limits already existed inside the routes and moved with them.
+- In a split deployment the scheduler calls its own process, on loopback, with a signed
+  request. `SCHEDULER_TICK_URL` still overrides that.
+- Types: the UI imports the router's type straight from `apps/api` source. No
+  declaration bundle is generated, so there is nothing to go stale.
 
 ---
 
@@ -255,7 +263,7 @@ sessions, stored files and encrypted settings are unaffected.
 | Risk | Handling |
 | --- | --- |
 | Streaming, uploads or sign-in regress | Proved in stage 1, before anything else moves |
-| The two containers wire a service differently | Differences listed and resolved in stage 3, step 2 |
+| The two containers wire a service differently | They stay separate, as they are today |
 | `alpha-3` fixes conflict with moved files | Pure-move commits; merge just after a forward-merge |
 | Combined and split drift apart | One HTTP code path; both tested in CI |
 | Lambda installs break on upgrade | Called out in the release notes and guide |

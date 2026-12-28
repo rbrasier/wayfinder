@@ -147,4 +147,20 @@ describe("loadEnv", () => {
       },
     );
   });
+
+  it("sends the scheduler tick to wherever the application is served", () => {
+    const base = { ...REQUIRED, SCHEDULER_TICK_URL: undefined, WEB_BASE_URL: "http://web:3000/", API_PORT: "3001" };
+    withEnv({ ...base, UI_BACKEND_SECRET: undefined }, () => {
+      expect(loadEnv().SCHEDULER_TICK_URL).toBe("http://web:3000/api/internal/scheduler/tick");
+    });
+    withEnv({ ...base, UI_BACKEND_SECRET: "s".repeat(32) }, () => {
+      expect(loadEnv().SCHEDULER_TICK_URL).toBe("http://127.0.0.1:3001/api/internal/scheduler/tick");
+    });
+  });
+
+  it("refuses a caller secret too short to be one", () => {
+    withEnv({ ...REQUIRED, UI_BACKEND_SECRET: "short" }, () => {
+      expect(() => loadEnv()).toThrow(/UI_BACKEND_SECRET/);
+    });
+  });
 });

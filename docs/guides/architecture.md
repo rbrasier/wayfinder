@@ -61,7 +61,7 @@ routes translate `DomainError.code` into the right HTTP status.
    Add a co-located `*.test.ts` that uses an in-memory fake of each port.
 3. **Adapters**: if you need a new external dependency, implement the port
    in `packages/adapters/src/`. Convert SDK errors into `DomainError`s.
-4. **Apps**: wire the use case in `apps/web/src/lib/container.ts` (and / or
+4. **Apps**: wire the use case in `apps/api/src/lib/container.ts` (and / or
    `apps/api/src/container.ts`). Expose it via tRPC or an Express route.
 5. **Shared**: add Zod input/output schemas to `packages/shared/src/schemas/`
    so the boundary is typed end-to-end.

@@ -1,5 +1,5 @@
 // One container per execution environment, reused across warm invocations —
-// the same lazy-singleton shape `apps/web/src/lib/container.ts` already uses,
+// the same lazy-singleton shape `apps/api/src/lib/container.ts` already uses,
 // applied to the api container (ADR-056 §5).
 //
 // Every handler goes through here rather than calling buildContainer itself, so

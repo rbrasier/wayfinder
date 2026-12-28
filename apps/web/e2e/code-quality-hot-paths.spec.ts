@@ -25,7 +25,7 @@ import { openAllSettingsSections } from './helpers/settings';
  * view still renders those derived fields exactly, so the refactor is
  * behaviour-neutral end to end.
  *
- * The seeded "E2E SEED Session" (apps/web/src/lib/e2e-fixtures.ts) belongs to a
+ * The seeded "E2E SEED Session" (apps/api/src/lib/e2e-fixtures.ts) belongs to a
  * two-step flow; its newest assistant message is the onboarding-plan reply.
  */
 test.describe('Code quality Group A: session-list hot-path aggregation', () => {

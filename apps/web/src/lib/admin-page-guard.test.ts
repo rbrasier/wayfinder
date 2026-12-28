@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/server/server-context", () => ({ createServerTrpcContext: async () => mocks.viewer }));
+vi.mock("@/lib/server-context", () => ({ createServerTrpcContext: async () => mocks.viewer }));
 
 const { requireAdminPath } = await import("./admin-page-guard");
 

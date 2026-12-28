@@ -49,6 +49,16 @@ describe("describeTypes", () => {
     expect(describeWith(rewritten)).toEqual(before);
   });
 
+  it("records what a stream yields, and nothing that depends on the compiler's own numbering", () => {
+    const { Result } = describeWith(`
+      declare const tag: unique symbol;
+      interface AsyncGenerator<T> { next(): T }
+      export interface Flow { stream: AsyncGenerator<{ token: string }>; [tag]: string }`);
+
+    expect(Result).toContain("AsyncGenerator<{ token: string }>");
+    expect(Result).toContain("__@tag: string");
+  });
+
   it("refuses a type it cannot see into, rather than recording nothing", () => {
     expect(() => describeWith("export interface Flow { id: any }")).toThrow(/any/);
     expect(() => describeWith("export type Other = string")).toThrow(/Flow/);

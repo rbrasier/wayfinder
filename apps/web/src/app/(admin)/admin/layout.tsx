@@ -6,8 +6,8 @@ import { SetupWizardMount } from "@/components/onboarding/setup-wizard-mount";
 import { SidebarProvider } from "@/components/sidebar-context";
 import { createServerHelpers } from "@/trpc/server";
 import { resolveServerPrincipal } from "@/lib/server-principal";
-import { canOpenAdminArea, hasAnyAdminArea } from "@/lib/admin-areas";
-import { createServerTrpcContext } from "@/server/server-context";
+import { canOpenAdminArea, hasAnyAdminArea } from "@wayfinder/domain";
+import { createServerTrpcContext } from "@/lib/server-context";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const { hasSessionCookie, principal } = await resolveServerPrincipal();

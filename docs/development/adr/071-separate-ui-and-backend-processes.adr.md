@@ -41,8 +41,9 @@ Routes move as they are: functions from a web-standard `Request` to a `Response`
 One adapter mounts them on Express. Rewriting them as Express handlers would
 change every route's behaviour at the same moment as its location.
 
-The UI needs the router's *type*. It comes from a declaration bundle that
-`apps/api` generates, imported type-only, so no backend module enters the UI build.
+The UI needs the router's *type*. It imports it from `apps/api` source with
+`import type`, which the compiler erases, so no backend module enters the UI build.
+ESLint refuses any other import from `apps/api`.
 
 ### 2. One code path, two deployment modes
 

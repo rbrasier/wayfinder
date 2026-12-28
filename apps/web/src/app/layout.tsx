@@ -8,7 +8,7 @@ import { ImpersonationBanner } from "@/components/impersonation/impersonation-ba
 import { LinkProblemNotice } from "@/components/layout/link-problem-notice";
 import { SiteBanner } from "@/components/site-banner";
 import { buildBrandStyleSheet } from "@/lib/brand-style";
-import { getContainer } from "@/lib/container";
+import { getContainer } from "@wayfinder/api/lib/container";
 import { TrpcProvider } from "@/trpc/Provider";
 import "@/styles/globals.css";
 
