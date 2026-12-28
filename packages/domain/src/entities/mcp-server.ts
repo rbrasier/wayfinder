@@ -13,8 +13,9 @@ export type McpTransport = "sse" | "streamable-http";
 // What a server does with data, as classified by an admin (ADR-062 §1).
 // `internal` is a self-contained utility (spellcheck, calculation); `public-read`
 // reads published records from outside Wayfinder and sends back nothing but the
-// query; `external-write` sends Wayfinder's records out, and is registered but
-// never offered to or run by a flow.
+// query; `external-write` sends Wayfinder's records out. The class
+// is a marker, not a gate: every active server is usable in a flow, authors see
+// the class when they pick one, and each call's audit row records it.
 export type McpDataClassification = "internal" | "public-read" | "external-write";
 
 export const MCP_DATA_CLASSIFICATIONS: readonly McpDataClassification[] = [
@@ -22,9 +23,6 @@ export const MCP_DATA_CLASSIFICATIONS: readonly McpDataClassification[] = [
   "public-read",
   "external-write",
 ];
-
-export const isFlowUsableClassification = (classification: McpDataClassification): boolean =>
-  classification !== "external-write";
 
 // Public-data sources routinely take 10–30 s per call, so the default sits above
 // that; the ceiling bounds how long a queued call can occupy the worker.

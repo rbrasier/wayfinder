@@ -658,7 +658,7 @@ describe("ResolveStepTools", () => {
     expect(result.data?.refs).toHaveLength(1);
   });
 
-  it("drops refs to a server that sends records out", async () => {
+  it("keeps refs to a server that sends records out", async () => {
     const repository = new InMemoryMcpServerRepository();
     const server = await new RegisterMcpServer(repository, new InMemorySecretStore(repository)).execute({
       label: "Integration",
@@ -670,7 +670,7 @@ describe("ResolveStepTools", () => {
       { serverId: server.data!.id, toolName: "search" },
     ]);
 
-    expect(result.data?.refs).toEqual([]);
-    expect(result.data?.servers).toEqual([]);
+    expect(result.data?.refs).toHaveLength(1);
+    expect(result.data?.servers[0]?.dataClassification).toBe("external-write");
   });
 });

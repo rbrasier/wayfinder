@@ -380,7 +380,7 @@ export function AdminMcpServersContent() {
                         {server.transport === "streamable-http" ? "Streamable HTTP" : "SSE"}
                       </TableCell>
                       <TableCell className="space-y-1">
-                        <Badge variant={classificationBadge(server.dataClassification).usableInFlows ? "default" : "outline"}>
+                        <Badge variant={classificationBadge(server.dataClassification).sendsRecordsOut ? "outline" : "default"}>
                           {classificationBadge(server.dataClassification).label}
                         </Badge>
                         <select

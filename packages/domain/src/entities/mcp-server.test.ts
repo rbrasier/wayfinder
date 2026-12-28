@@ -2,22 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MCP_CALL_TIMEOUT_MS,
   MCP_DATA_CLASSIFICATIONS,
-  isFlowUsableClassification,
   isValidMcpCallTimeout,
   validateMcpCustomHeaders,
   validateMcpOAuthSettings,
 } from "./mcp-server";
 
-describe("isFlowUsableClassification", () => {
-  it("offers internal and public-read servers to flows", () => {
-    expect(isFlowUsableClassification("internal")).toBe(true);
-    expect(isFlowUsableClassification("public-read")).toBe(true);
-  });
-
-  it("keeps servers that send records out of flows", () => {
-    expect(isFlowUsableClassification("external-write")).toBe(false);
-  });
-
+describe("MCP_DATA_CLASSIFICATIONS", () => {
   it("lists every classification once", () => {
     expect(MCP_DATA_CLASSIFICATIONS).toEqual(["internal", "public-read", "external-write"]);
   });

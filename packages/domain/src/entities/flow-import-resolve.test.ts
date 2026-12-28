@@ -118,7 +118,7 @@ describe("resolveFlowDependencies — MCP tools", () => {
     expect(outcome.resolved).toEqual([{ dependency, localId: "local-server" }]);
   });
 
-  it("does not resolve to a server that sends records outside Wayfinder, and warns why", () => {
+  it("resolves to a server that sends records out, and warns that it does", () => {
     const dependency = toolDependency("Finance");
 
     const outcome = resolveFlowDependencies(
@@ -126,8 +126,8 @@ describe("resolveFlowDependencies — MCP tools", () => {
       candidates({ servers: [{ id: "local-server", label: "Finance", dataClassification: "external-write" }] }),
     );
 
-    expect(outcome.resolved).toEqual([]);
-    expect(outcome.unresolved).toEqual([dependency]);
+    expect(outcome.resolved).toEqual([{ dependency, localId: "local-server" }]);
+    expect(outcome.unresolved).toEqual([]);
     expect(outcome.warnings[0]).toContain("outside Wayfinder");
   });
 });

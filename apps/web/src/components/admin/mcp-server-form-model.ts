@@ -19,15 +19,15 @@ export const CLASSIFICATION_OPTIONS: readonly { value: Classification; label: st
   },
   {
     value: "external-write",
-    label: "Sends records out",
-    description: "Sends Wayfinder's records to another system. Registered here but never offered to or run by a flow.",
+    label: "External (sends records out)",
+    description: "Sends Wayfinder's records to another system. Usable in flows; marked External to authors and on every audit entry.",
   },
 ];
 
-const BADGES: Record<Classification, { label: string; usableInFlows: boolean }> = {
-  internal: { label: "Internal", usableInFlows: true },
-  "public-read": { label: "Public data", usableInFlows: true },
-  "external-write": { label: "Sends records out", usableInFlows: false },
+const BADGES: Record<Classification, { label: string; sendsRecordsOut: boolean }> = {
+  internal: { label: "Internal", sendsRecordsOut: false },
+  "public-read": { label: "Public data", sendsRecordsOut: false },
+  "external-write": { label: "External", sendsRecordsOut: true },
 };
 
 export const classificationBadge = (classification: Classification) => BADGES[classification];

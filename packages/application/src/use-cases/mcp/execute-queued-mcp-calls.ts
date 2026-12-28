@@ -1,7 +1,6 @@
 import {
   EMPTY_MCP_TOOL_SETTINGS,
   err,
-  isFlowUsableClassification,
   MAX_MCP_CALL_TOTAL_MS,
   mcpToolDisplayTitle,
   ok,
@@ -147,15 +146,12 @@ export class ExecuteQueuedMcpCalls {
   }
 
   // The server is re-checked here, not trusted from enqueue time: an admin can
-  // disable or reclassify it while the call waits, and that decision must hold.
+  // disable or delete it while the call waits, and that decision must hold.
   private async usableServer(job: McpCallJob): Promise<McpServer | string> {
     const found = await this.deps.servers.findById(job.serverId);
     if (found.error) return found.error.message;
     if (!found.data) return "the MCP server for this step no longer exists";
     if (found.data.status !== "active") return "the MCP server for this step is disabled";
-    if (!isFlowUsableClassification(found.data.dataClassification)) {
-      return "this MCP server sends records outside Wayfinder and cannot run in a flow";
-    }
     return found.data;
   }
 

@@ -1,5 +1,5 @@
 import type { FlowExportDependency, ResolvedFlowDependency } from "./flow-export";
-import { isFlowUsableClassification, type McpDataClassification } from "./mcp-server";
+import type { McpDataClassification } from "./mcp-server";
 
 // The local records a dependency can match, narrowed to what matching needs.
 // The caller lists only what is selectable in a flow — active skills, active
@@ -73,15 +73,12 @@ export const resolveFlowDependencies = (
       continue;
     }
 
-    // A server that sends records out is not selectable in a flow (ADR-062 §1),
-    // and `RunMcpNode` refuses one at execution time. Resolving to it would
-    // produce a flow that looks complete and fails on the first run.
-    if (!isFlowUsableClassification(server.dataClassification)) {
+    // The class belongs to this deployment, not the archive, so the importer
+    // may not expect a server matched by name to send records out.
+    if (server.dataClassification === "external-write") {
       warnings.push(
-        `The server labelled "${dependency.name}" sends records outside Wayfinder and cannot be used in a flow, so ${describeDependency(dependency)} was left unresolved.`,
+        `The server labelled "${dependency.name}" sends records outside Wayfinder, and ${describeDependency(dependency)} now uses it.`,
       );
-      unresolved.push(dependency);
-      continue;
     }
 
     resolved.push({ dependency, localId: server.id });

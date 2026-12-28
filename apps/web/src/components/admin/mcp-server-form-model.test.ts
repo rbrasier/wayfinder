@@ -23,10 +23,10 @@ describe("classification copy", () => {
     for (const option of CLASSIFICATION_OPTIONS) expect(option.description.length).toBeGreaterThan(20);
   });
 
-  it("says which classifications flows can use", () => {
-    expect(classificationBadge("internal")).toEqual({ label: "Internal", usableInFlows: true });
-    expect(classificationBadge("public-read")).toEqual({ label: "Public data", usableInFlows: true });
-    expect(classificationBadge("external-write")).toEqual({ label: "Sends records out", usableInFlows: false });
+  it("marks which classifications send records out", () => {
+    expect(classificationBadge("internal")).toEqual({ label: "Internal", sendsRecordsOut: false });
+    expect(classificationBadge("public-read")).toEqual({ label: "Public data", sendsRecordsOut: false });
+    expect(classificationBadge("external-write")).toEqual({ label: "External", sendsRecordsOut: true });
   });
 });
 

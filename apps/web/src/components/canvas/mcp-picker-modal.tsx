@@ -89,6 +89,11 @@ export function McpPickerModal({
                         Public data
                       </span>
                     ) : null}
+                    {entry.server.dataClassification === "external-write" ? (
+                      <span className="ml-2 rounded-[6px] bg-[#f6e9d8] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[#8a5a1d]">
+                        External
+                      </span>
+                    ) : null}
                   </p>
                   {entry.tools.length === 0 ? (
                     <p className="text-[12px] text-[#736d5f]">No tools discovered.</p>

@@ -294,10 +294,9 @@ describe("ExecuteQueuedMcpCalls", () => {
     expect(progress.at(-1)).toMatchObject({ state: "done" });
   });
 
-  it("fails a call whose server was disabled or reclassified while it waited, without calling it", async () => {
+  it("fails a call whose server was disabled or deleted while it waited, without calling it", async () => {
     for (const serverRow of [
       { ...server, status: "disabled" as const },
-      { ...server, dataClassification: "external-write" as const },
       null,
     ]) {
       const harness = build({ serverRow });
@@ -308,6 +307,14 @@ describe("ExecuteQueuedMcpCalls", () => {
       expect(harness.applyResult.execute).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
       expect(harness.queue.markFailed).toHaveBeenCalled();
     }
+  });
+
+  it("makes a call to a server that sends records out", async () => {
+    const harness = build({ serverRow: { ...server, dataClassification: "external-write" as const } });
+
+    await (await harness.useCase.execute({ limit: 5 })).data?.completion;
+
+    expect(harness.client.callTool).toHaveBeenCalledOnce();
   });
 
   it("fails calls a dead worker left running", async () => {

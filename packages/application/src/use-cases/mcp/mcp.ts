@@ -1,7 +1,6 @@
 import {
   domainError,
   err,
-  isFlowUsableClassification,
   isValidMcpCallTimeout,
   MAX_MCP_CALL_TIMEOUT_MS,
   MIN_MCP_CALL_TIMEOUT_MS,
@@ -346,9 +345,7 @@ export class ResolveStepTools {
 
     for (const ref of refs) {
       const server = activeById.get(ref.serverId);
-      // A server that sends records out is never usable in a flow (ADR-062 §1) —
-      // drop the ref so a reclassified server can never reach the tool-loop.
-      if (!server || !isFlowUsableClassification(server.dataClassification)) continue;
+      if (!server) continue;
       keptRefs.push(ref);
       usedServers.set(server.id, server);
     }

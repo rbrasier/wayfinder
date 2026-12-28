@@ -53,6 +53,7 @@ describe("AuditingMcpClient", () => {
       resourceId: "mcp-1",
       metadata: expect.objectContaining({
         toolName: "search_legislation",
+        dataClassification: server.dataClassification,
         path: "node",
         sessionId: "sess-1",
         flowId: "flow-1",
