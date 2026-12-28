@@ -71,6 +71,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The API contract check compares with the branch this will merge into.
+      - name: Fetch the base branch
+        if: github.base_ref != ''
+        run: git fetch --depth=1 origin "+refs/heads/${GITHUB_BASE_REF}:refs/remotes/origin/${GITHUB_BASE_REF}"
+
       - name: Validate
         run: ./validate.sh
 

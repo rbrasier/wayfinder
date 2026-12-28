@@ -19,6 +19,8 @@
     "db:migrate": "pnpm --filter @wayfinder/api migrate:dev",
     "db:check": "pnpm --filter @wayfinder/adapters db:check",
     "db:drift": "pnpm --filter @wayfinder/adapters db:drift",
+    "contract:check": "pnpm --filter @wayfinder/api -s contract:check",
+    "contract:update": "pnpm --filter @wayfinder/api -s contract:update",
     "validate": "./validate.sh",
     "restart": "./restart.sh"
   },

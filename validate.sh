@@ -655,6 +655,18 @@ else
   fail "an alpha-2 database does not upgrade cleanly — see release-line-upgrade.rehearsal.test.ts"
 fi
 
+# ── 30. API contract number ──────────────────────────────────────────────────
+# The UI and backend refuse to work together unless their contract numbers are
+# equal, so a changed interface with an unchanged number would let two halves
+# that disagree talk to each other (ADR-072 §3).
+section "30. API contract number matches the interface"
+if CONTRACT_OUTPUT=$(pnpm -s contract:check 2>&1); then
+  pass "contract number is current"
+else
+  fail "contract number is out of date:"
+  echo "$CONTRACT_OUTPUT" | sed 's/^/  /'
+fi
+
 echo "──────────────────────────────────────────"
 echo "Passed: $PASS"
 echo "Failed: $FAIL"

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Upload, X } from "lucide-react";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -135,7 +136,7 @@ export function TemplateDraftModal({
     body.append("baseIndex", String(baseIndex));
 
     try {
-      const response = await fetch(`${templateUrl}/draft`, { method: "POST", body });
+      const response = await backendFetch(`${templateUrl}/draft`, { method: "POST", body });
       const payload = (await response.json()) as DraftResponse & { error?: string };
       if (!response.ok) {
         setError(toTemplateError(payload, "Couldn't draft fields from these examples."));
@@ -166,7 +167,7 @@ export function TemplateDraftModal({
     body.append("annotations", JSON.stringify(toPayloadRows(rows)));
 
     try {
-      const response = await fetch(templateUrl, { method: "POST", body });
+      const response = await backendFetch(templateUrl, { method: "POST", body });
       const payload = (await response.json()) as TemplateUploadResult & { error?: string };
       if (!response.ok) {
         setError(toTemplateError(payload, "Could not save the template."));

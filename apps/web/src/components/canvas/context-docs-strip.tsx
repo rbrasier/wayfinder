@@ -8,6 +8,7 @@ import {
   CONTEXT_DOCS_ALLOWED_MIME_TYPES,
   CONTEXT_DOCS_MAX_FILE_SIZE_BYTES,
 } from "@wayfinder/shared";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/client";
 import { contextDocIndexLabel } from "./context-doc-index-label";
@@ -75,7 +76,7 @@ export function ContextDocsStrip({ flowId, docs, onDocsChange }: ContextDocsStri
     formData.append("file", file);
 
     try {
-      const response = await fetch(`/api/flows/${flowId}/context-docs`, {
+      const response = await backendFetch(`/api/flows/${flowId}/context-docs`, {
         method: "POST",
         body: formData,
       });

@@ -3,6 +3,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
+import { API_CONTRACT, CONTRACT_HEADER, readLinkProblem } from "@wayfinder/shared";
 import { createForwarder } from "./forward-to-backend";
 
 const servers: Server[] = [];
@@ -21,7 +22,7 @@ const readAll = async (request: IncomingMessage): Promise<Buffer> => {
 };
 
 const forwarderTo = (backendUrl: string, idleTimeoutMs = 5_000) =>
-  createForwarder({ backendUrl, idleTimeoutMs, callerHeaders: () => ({}) });
+  createForwarder({ backendUrl, idleTimeoutMs, signCaller: async () => ({}) });
 
 afterEach(() => {
   for (const server of servers.splice(0)) {
@@ -118,7 +119,7 @@ describe("createForwarder", () => {
     const forward = createForwarder({
       backendUrl,
       idleTimeoutMs: 5_000,
-      callerHeaders: () => ({ "x-caller": "ui" }),
+      signCaller: async (method, path) => ({ "x-caller": `ui ${method} ${path}` }),
     });
 
     await forward(
@@ -127,7 +128,7 @@ describe("createForwarder", () => {
       }),
     );
 
-    expect(seen["x-caller"]).toBe("ui");
+    expect(seen["x-caller"]).toBe("ui GET /api/x");
     expect(seen["x-wayfinder-visitor-x-forwarded-for"]).toBe("203.0.113.7");
     expect(seen["x-forwarded-for"]).toBeUndefined();
     expect(seen.te).toBeUndefined();
@@ -155,10 +156,29 @@ describe("createForwarder", () => {
     await closed;
   });
 
+  it("asks a tab from an older contract to refresh, without calling the backend", async () => {
+    let calls = 0;
+    const forward = forwarderTo(
+      await startBackend((_request, response) => {
+        calls += 1;
+        response.end();
+      }),
+    );
+    const from = (contract: number) =>
+      new Request("http://ui.example/api/x", { headers: { [CONTRACT_HEADER]: String(contract) } });
+
+    const outdated = await forward(from(API_CONTRACT + 1));
+
+    expect(readLinkProblem(outdated.headers)).toEqual({ kind: "browser-outdated" });
+    expect(calls).toBe(0);
+    expect((await forward(from(API_CONTRACT))).status).toBe(200);
+  });
+
   it("answers 502 when the backend cannot be reached", async () => {
     const response = await forwarderTo("http://127.0.0.1:1")(new Request("http://ui.example/api/x"));
 
     expect(response.status).toBe(502);
+    expect(readLinkProblem(response.headers)).toEqual({ kind: "backend-unavailable" });
   });
 
   it("answers 504 when the backend stays silent past the idle limit", async () => {
@@ -167,6 +187,7 @@ describe("createForwarder", () => {
     const response = await forwarderTo(backendUrl, 50)(new Request("http://ui.example/api/x"));
 
     expect(response.status).toBe(504);
+    expect(readLinkProblem(response.headers)).toEqual({ kind: "backend-timeout" });
   });
 
   it("does not let the idle limit end a stream that keeps sending", async () => {

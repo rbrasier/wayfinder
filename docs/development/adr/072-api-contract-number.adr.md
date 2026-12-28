@@ -51,8 +51,7 @@ A generated fingerprint is committed beside the number. It covers:
 
 - every tRPC procedure's fully expanded input and output types, including the
   `@wayfinder/*` types they refer to;
-- a manifest of the other application routes: method, path, and request and
-  response shape;
+- a manifest of the other application routes: method and path;
 - the chat stream and session event shapes;
 - the service token claims and forwarded header names.
 
@@ -61,7 +60,8 @@ has not risen, the check fails and gives the command to run. Expanding reference
 types is essential: otherwise a changed domain entity returned by a procedure would
 go unnoticed.
 
-**Limit:** this sees shapes, not meaning. A field that keeps its type but changes
+**Limits:** the response bodies of the plain routes have no declared type, so a change
+to one is not detected. And this sees shapes, not meaning. A field that keeps its type but changes
 its meaning needs a bump the check cannot ask for. The PR template asks the
 question.
 

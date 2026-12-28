@@ -113,6 +113,9 @@ importers:
       express:
         specifier: ^4.21.0
         version: 4.22.1
+      jose:
+        specifier: ^6.2.3
+        version: 6.2.3
       pdf-parse:
         specifier: ^2.4.5
         version: 2.4.5
@@ -243,6 +246,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@opentelemetry/api@1.9.0)(@types/pg@8.20.0)(kysely@0.28.17)(postgres@3.4.9)
+      jose:
+        specifier: ^6.2.3
+        version: 6.2.3
       lucide-react:
         specifier: ^0.452.0
         version: 0.452.0(react@19.2.6)
@@ -8308,7 +8314,7 @@ snapshots:
       obug: 2.1.1
       std-env: 4.1.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@25.9.0)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@25.9.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.9.0))
+      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.9.0))
 
   '@vitest/expect@4.1.12':
     dependencies:

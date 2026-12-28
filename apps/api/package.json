@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src",
     "test": "vitest run --passWithNoTests",
+    "contract:check": "tsx src/contract/cli.ts check",
+    "contract:update": "tsx src/contract/cli.ts update",
     "migrate:dev": "DOTENV_CONFIG_PATH=../../.env tsx src/cli/migrate.ts"
   },
   "dependencies": {
@@ -25,6 +27,7 @@
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.45.2",
     "express": "^4.21.0",
+    "jose": "^6.2.3",
     "pdf-parse": "^2.4.5",
     "postgres": "^3.4.0",
     "zod": "^4.6.7"

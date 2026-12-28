@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Toaster } from "sonner";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { ImpersonationBanner } from "@/components/impersonation/impersonation-banner";
+import { LinkProblemNotice } from "@/components/layout/link-problem-notice";
 import { SiteBanner } from "@/components/site-banner";
 import { buildBrandStyleSheet } from "@/lib/brand-style";
 import { getContainer } from "@/lib/container";
@@ -56,6 +57,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="flex h-dvh flex-col bg-background font-sans antialiased">
         <NavigationProgress />
         <TrpcProvider>
+          <LinkProblemNotice />
           <SiteBanner />
           <ImpersonationBanner />
           <div className="flex min-h-0 flex-1 flex-col">{children}</div>

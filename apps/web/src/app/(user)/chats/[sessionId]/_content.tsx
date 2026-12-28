@@ -13,6 +13,7 @@ import {
   type FlowNode,
   type SessionToolProgressEvent,
 } from "@wayfinder/domain";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChatActionsMenu } from "@/components/chat/chat-actions-menu";
@@ -321,6 +322,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
     () =>
       new DefaultChatTransport<ChatUiMessage>({
         api: `/api/chat/${sessionId}/stream`,
+        fetch: backendFetch,
         prepareSendMessagesRequest: ({ messages: msgs }) => ({
           body: { messages: toWireMessages(msgs.slice(-20)) },
         }),
@@ -527,7 +529,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
   const handleRegenerateDocument = useCallback(async (messageId: string) => {
     setRegeneratingIds((prev) => new Set(prev).add(messageId));
     try {
-      await fetch(`/api/documents/${messageId}`, { method: "POST" });
+      await backendFetch(`/api/documents/${messageId}`, { method: "POST" });
       void utils.session.get.invalidate({ sessionId });
       toast.success("Document regenerated");
     } finally {

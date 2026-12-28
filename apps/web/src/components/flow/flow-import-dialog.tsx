@@ -2,6 +2,7 @@
 
 import type { FlowImportInspection } from "@wayfinder/domain";
 import { useState } from "react";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -53,7 +54,7 @@ export function FlowImportDialog({ open, onClose, onImported }: FlowImportDialog
     const body = new FormData();
     body.set("file", chosen);
     body.set("mode", mode);
-    return fetch("/api/flows/import", { method: "POST", body });
+    return backendFetch("/api/flows/import", { method: "POST", body });
   };
 
   const inspect = async (chosen: File): Promise<void> => {

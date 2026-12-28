@@ -5,6 +5,7 @@ import { ArrowUp, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { SESSION_UPLOADS_ALLOWED_MIME_TYPES } from "@wayfinder/shared";
 import { resolveChatDisclaimerComposerText } from "@wayfinder/domain";
+import { backendFetch } from "@/lib/backend-fetch";
 import { trpc } from "@/trpc/client";
 
 interface ChatComposerProps {
@@ -55,7 +56,7 @@ export function ChatComposer({
   }, [value]);
 
   const refreshUploads = useCallback(async () => {
-    const response = await fetch(`/api/chat/${sessionId}/uploads`);
+    const response = await backendFetch(`/api/chat/${sessionId}/uploads`);
     if (!response.ok) return;
     const data = (await response.json()) as SessionUploadSummary[];
     setUploads(data);
@@ -75,7 +76,7 @@ export function ChatComposer({
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const response = await fetch(`/api/chat/${sessionId}/uploads`, {
+      const response = await backendFetch(`/api/chat/${sessionId}/uploads`, {
         method: "POST",
         body: formData,
       });
@@ -93,7 +94,7 @@ export function ChatComposer({
   };
 
   const handleRemove = async (uploadId: string) => {
-    const response = await fetch(`/api/chat/${sessionId}/uploads/${uploadId}`, {
+    const response = await backendFetch(`/api/chat/${sessionId}/uploads/${uploadId}`, {
       method: "DELETE",
     });
     if (!response.ok) {

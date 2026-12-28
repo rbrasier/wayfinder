@@ -2,7 +2,7 @@
 // mTLS proxy verified for them. The UI passes them to the backend under a sealed
 // name because a load balancer between the two may append to or overwrite the
 // originals, and rate limits and certificate sign-in both rely on them (ADR-071 §3).
-const SEALED_PREFIX = "x-wayfinder-visitor-";
+export const VISITOR_HEADER_PREFIX = "x-wayfinder-visitor-";
 const CERTIFICATE_PREFIX = "x-ssl-client-";
 const ADDRESS_HEADERS: ReadonlySet<string> = new Set([
   "forwarded",
@@ -20,8 +20,8 @@ export const sealVisitorHeaders = (headers: Headers): Headers => {
   const sealed = new Headers();
   headers.forEach((value, name) => {
     // Only the UI may write these, so one arriving from outside is a forgery.
-    if (name.startsWith(SEALED_PREFIX)) return;
-    sealed.append(identifiesVisitor(name) ? `${SEALED_PREFIX}${name}` : name, value);
+    if (name.startsWith(VISITOR_HEADER_PREFIX)) return;
+    sealed.append(identifiesVisitor(name) ? `${VISITOR_HEADER_PREFIX}${name}` : name, value);
   });
   return sealed;
 };
@@ -30,11 +30,11 @@ export const restoreVisitorHeaders = (headers: Headers, isTrustedCaller: boolean
   const restored = new Headers();
   headers.forEach((value, name) => {
     if (identifiesVisitor(name)) return;
-    if (!name.startsWith(SEALED_PREFIX)) {
+    if (!name.startsWith(VISITOR_HEADER_PREFIX)) {
       restored.append(name, value);
       return;
     }
-    if (isTrustedCaller) restored.append(name.slice(SEALED_PREFIX.length), value);
+    if (isTrustedCaller) restored.append(name.slice(VISITOR_HEADER_PREFIX.length), value);
   });
   return restored;
 };

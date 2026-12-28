@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { AlertTriangle, Info, Loader2, Lock, Upload } from "lucide-react";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -110,9 +111,9 @@ export function TemplateAnnotationModal({
               const body = new FormData();
               body.append("file", fileForSave);
               body.append("annotations", JSON.stringify(payloadRows));
-              return fetch(templateUrl, { method: "POST", body });
+              return backendFetch(templateUrl, { method: "POST", body });
             })()
-          : await fetch(templateUrl, {
+          : await backendFetch(templateUrl, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ annotations: payloadRows }),
@@ -144,7 +145,7 @@ export function TemplateAnnotationModal({
       body.append("file", fileToAnalyse);
 
       try {
-        const response = await fetch(`${templateUrl}/analyse`, { method: "POST", body });
+        const response = await backendFetch(`${templateUrl}/analyse`, { method: "POST", body });
         const payload = (await response.json()) as AnalyseResponse & { error?: string };
         if (!response.ok) {
           setError(toTemplateError(payload, "Could not read that document."));

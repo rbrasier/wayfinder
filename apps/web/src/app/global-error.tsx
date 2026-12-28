@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { backendFetch } from "@/lib/backend-fetch";
 
 interface GlobalErrorProps {
   error: Error & { digest?: string };
@@ -9,7 +10,7 @@ interface GlobalErrorProps {
 
 export default function GlobalError({ error, reset }: GlobalErrorProps) {
   useEffect(() => {
-    void fetch("/api/trpc/error.log?batch=1", {
+    void backendFetch("/api/trpc/error.log?batch=1", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({

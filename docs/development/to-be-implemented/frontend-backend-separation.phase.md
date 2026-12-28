@@ -1,7 +1,7 @@
 # Phase — Frontend / Backend Separation
 
-- **Status**: Stage 1 built and proved; **waiting for the stop/go decision**. Stages
-  2–5 and the merge are not approved
+- **Status**: In progress. Stage 1 proved, and the maintainer gave the "go" for stages
+  2–5 on 2026-12-28, as one commit per stage. The merge is not approved
 - **Date**: 2026-12-28
 - **Target version**: 0.41.29 → **0.42.0** (MINOR), base branch `main`, release line
   `alpha-4`. If `main` has reached 0.42.0 first, take the next MINOR
@@ -151,6 +151,16 @@ in under 5 seconds. It ignored an added comment and changed when a field was add
 - Fingerprint generator, committed output, and a `validate.sh` / CI check.
 - "Backend unavailable" and "Versions don't match" pages, and the refresh prompt.
 
+**Settled while building:**
+
+- `TRACE` stays as it is. Next refuses it before any route code runs, so the forwarder
+  cannot improve the answer, and the process survives.
+- Links and the session event stream carry no contract number, because browsers do not
+  let a page add headers to them. Every `fetch` the UI makes does.
+- The fingerprint covers the address and methods of the plain routes, and the shapes of
+  the chat stream, but not the response bodies of the other plain routes, which have no
+  declared type (ADR-072 §3).
+
 **Tests:** token expired, wrong key, wrong path, missing, malformed; the exemption
 list is exactly two entries; mismatch runs no handler; the fingerprint changes when
 a nested domain type changes, and does not when a comment or component does.
@@ -159,7 +169,7 @@ a nested domain type changes, and does not when a comment or component does.
 
 ## Stage 3 — Move the backend
 
-In this order, one commit each, with the suite passing after every one:
+In this order, in one commit for the whole stage, so that a stage can be undone alone:
 
 1. Shared helpers out of `apps/web/src/lib`.
 2. Containers and environment merged.

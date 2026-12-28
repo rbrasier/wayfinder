@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -338,7 +339,7 @@ function CanvasInner({ flowId }: { flowId: string }) {
     }
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch(`/api/flows/${flowId}/nodes/${editingNodeId}/template`, {
+    const res = await backendFetch(`/api/flows/${flowId}/nodes/${editingNodeId}/template`, {
       method: "POST",
       body: formData,
     });
