@@ -47,6 +47,9 @@ branch problems.
 Complies with ADR-001. `@a2a-js/sdk` is a dependency of `packages/adapters` only.
 Every port returns a `Result`. Test files are written before implementation files.
 
+No new feature flag. The step stays behind `ai_task_node`, and with no internal,
+active agent registered the option is not offered. Disabling an agent stops it.
+
 ## 3. Database
 
 One generated migration (`drizzle-kit generate`) that only creates tables. Declare
