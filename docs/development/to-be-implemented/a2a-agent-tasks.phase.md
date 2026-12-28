@@ -106,10 +106,10 @@ An agent named by an open task cannot be deleted, only disabled. If
 | # | Work |
 | - | ---- |
 | B1 | Domain: `AiTaskPerformer`, `aiTaskPerformerOf`, extended `validateAiTaskNodeConfig`; `entities/agent-task.ts` with the state machine and deadline arithmetic as pure functions |
-| B2 | Domain: `suppliedBy` on `StepOutputField`; pure mapping and validation of an answer against the output fields |
+| B2 | Domain: `suppliedBy` on `StepOutputField`; pure mapping and validation of an answer against the output fields, including repeating groups (no dropping or truncating) |
 | B3 | Application: move reviewer resolution out of `RunAiTaskNode` into a service both paths use |
 | B4 | Application: `StartAgentTask`, called by `RunAiTaskNode` for an agent performer. Writes the task and pending entry in one transaction (add `agentTasks` to `TransactionalRepositories`). Returns a new `waiting_on_agent` outcome, or `accepted` for a succeeded, unconsumed attempt |
-| B5 | Application: `AdvanceAgentTasks` — claim, send, poll, apply, time out, cancel, fail stuck sends |
+| B5 | Application: `AdvanceAgentTasks` — claim, send, poll, apply, time out, cancel, fail stuck sends, and continue runs whose attempt is `succeeded` but not consumed |
 | B6 | Driver: map `waiting_on_agent` to waiting; mark the attempt consumed when leaving the step |
 | B7 | Publish gate for unusable agents; server guard on saving a step |
 | B8 | Web: call `AdvanceAgentTasks` from the scheduler tick, awaited; run one task at once after a start or reply |
@@ -124,6 +124,8 @@ An agent named by an open task cannot be deleted, only disabled. If
 | C3 | `turnRefusalForNode` refuses AI task and Email steps |
 | C4 | `agent_task_needs_person` notification; `deriveRunStatus` reports `waiting_on_person` for `needs_reply` and `needs_result` |
 | C5 | Web: `agentTask` router; waiting state, composer routing, field confirmation, retry and stop, result card |
+| C6 | Web: count a succeeded agent task as step completion in the step rail and `milestone-state.ts`; no confidence bar when confidence is null |
+| C7 | Retention: sweep finished `job_agent_tasks` rows on the session-messages window, by `finished_at`, excluding held sessions and open tasks |
 
 ### D. Portability and docs
 
@@ -140,10 +142,10 @@ a run with nobody able to finish it.
 
 | Layer | Covers |
 | ----- | ------ |
-| Domain | State machine, deadline pausing, performer defaults, answer mapping (data part, JSON text, single text field, missing and invalid fields), run status |
+| Domain | State machine, deadline pausing, performer defaults, answer mapping (data part, JSON text, single text field, repeating groups, missing and invalid fields), run status |
 | Application | Every PRD §10 rule on starting, sending, polling and person actions; reclassified mid-wait; crash during send; crash after success; cancelled and rewound sessions; fork parks |
-| Adapters | Fixture A2A server built with the SDK, for 1.0 and 0.3: success, question and reply, refusal, auth required, oversized answer, redirect, metadata address, card pointing at another origin. Repository tests for concurrent claims |
-| Web | Tick route, `agentTask` authorisation, stream route refusal, editor model, composer states, result card |
+| Adapters | Fixture A2A server built with the SDK, for 1.0 and 0.3: success, question and reply, refusal, auth required, oversized answer, redirect, metadata address, card pointing at another origin. Repository tests for concurrent claims, and retention of finished, open and held tasks |
+| Web | Tick route, `agentTask` authorisation, stream route refusal, editor model, composer states, result card, completion without confidence |
 
 No Playwright spec: nothing here falls in the six groups of
 `docs/guides/e2e-test-policy.md`.

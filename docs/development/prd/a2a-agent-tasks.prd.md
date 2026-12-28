@@ -134,6 +134,15 @@ migration.
 - [ ] At a branch after the step, the run waits for a person to choose the path.
 - [ ] A request to a cloud metadata address, or one answered with a redirect, is
       refused.
+- [ ] A finished agent step shows as complete in the chat, with no confidence score
+      shown.
+- [ ] An answer for a repeating group is stored item by item. If any item is
+      invalid, or there are more than the field allows, the whole answer goes to
+      the reviewer and no item is dropped.
+- [ ] If Wayfinder stops after storing an answer but before moving on, the next
+      tick moves the run on without calling the agent again.
+- [ ] Finished agent tasks older than the "Session messages" retention setting are
+      deleted, except under a legal hold. Open tasks are never deleted by it.
 - [ ] Every message sent to an agent has a `core_audit_log` row.
 - [ ] No agent secret appears in an API response, log line or audit row.
 

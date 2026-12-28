@@ -118,6 +118,10 @@ rules, moves the task to `needs_result` with the agent's text kept for the
 reviewer. No model fills the gap, because the result would no longer be the
 agent's.
 
+A repeating group takes an array of objects matched on sub-field key. One invalid
+item, or more items than the field's cap, sends the whole answer to `needs_result`.
+`coerceGroupItems` is not used for this, because it silently drops and truncates.
+
 Answers are capped at 200,000 characters, and an oversized one is a failure, not
 a cut result. In later prompts the values are wrapped and labelled as data.
 
@@ -159,16 +163,26 @@ suppliedBy?:
 
 It is additive JSON, so no migration. The exchange lives on the task row and
 backs the result card. An auditing client wrapper writes `agent.message.sent` for
-every send, successful or not. Person actions write `agent.task.replied`,
+every send, successful or not. The exchange holds
+case details, so finished tasks are deleted on the "Session messages" retention
+window and respect session legal holds. Open tasks are never swept.
+
+Person actions write `agent.task.replied`,
 `agent.task.result_entered`, `agent.task.retried` and `agent.task.stopped`.
 
 ### 8. Continuing the run
+
+Success writes an assistant message linked to the step output, as an AI task does,
+but with `confidence` null rather than an invented score. The chat calls a step
+complete only at a confidence of 90 or more, so it must also count a step whose
+latest agent task succeeded.
 
 A finished step is continued through `AdvanceUnattendedRun`, in manual runs too,
 as AI tasks already are. When the driver reaches a step whose latest attempt is
 `succeeded` and not `consumed_at`, it treats the step as done, marks the attempt
 consumed and follows the edge. A crash between storing the result and moving on is
-therefore repaired on the next tick without calling the agent again. Several
+therefore repaired on the next tick, which also lists succeeded and unconsumed
+attempts, without calling the agent again. Several
 outgoing edges park the run through `awaitingConfirmationNodeId`.
 
 ### 9. The official SDK, inside the adapter
