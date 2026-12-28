@@ -4,7 +4,8 @@
 - **Date**: 2026-12-28
 - **Builds on**: ADR-020 (step outputs), ADR-049 (flow export), ADR-062 (MCP
   classification, credentials, audit), ADR-065 (AI task and run driver)
-- **Amends**: ADR-065 §3 — an AI task may wait on something other than a review
+- **Amends**: ADR-065 §3 — an AI task may wait on something other than a review;
+  ADR-062 §1 — `external-write` MCP servers are usable in flows
 
 ## Context
 
@@ -40,17 +41,25 @@ and MCP tools do not apply and are hidden. The reviewer is still required.
 | Tool on the MCP step | One bounded call with arguments, not a task with states and questions |
 | A new step type | Clean, but duplicates the AI task's instruction, inputs, outputs and reviewer. To an author, both are "have AI do this" |
 
-### 2. Admins register agents, and only internal ones run
+### 2. Admins register agents, and the class is a marker
 
 `admin_agents` mirrors `admin_mcp_servers`: encrypted write-only sign-in (bearer
 token, custom headers, or OAuth client credentials) and a status.
 Classification is `internal` or `external`. There is no `public-read`: a message
 to an agent always carries case details.
 
-An external or disabled agent is refused at publish, when the step starts, and
-again before **every** message, because an admin may change it while a task waits.
-This follows ADR-062 §1. ADR-065's amendment allowing external MCP servers in
-flows is not followed; the code already enforces ADR-062.
+Internal and external agents can both be used in a flow (decided by the requester
+on 2026-12-28, replacing an earlier internal-only draft). The class is shown to
+authors as an **External** badge and is recorded, as it stood at the time, on the
+task row, the stored result (`suppliedBy`) and every audit row. New agents default
+to `external`, so an unlabelled agent is marked as the riskier kind.
+
+A **disabled** agent is refused at publish, when the step starts, and again before
+**every** message, because an admin may disable it while a task waits.
+
+The same rule now applies to MCP servers. ADR-065's amendment already said
+`external-write` servers are usable, but the code still enforced ADR-062 §1. The
+code now follows ADR-065, and each MCP audit row records the server's class.
 
 ### 3. The call is stored, then worked by the scheduler tick
 
@@ -157,7 +166,13 @@ participant row, so the permission ends with the task.
 
 ```typescript
 suppliedBy?:
-  | { kind: "agent"; agentId: string; agentName: string; taskId: string | null }
+  | {
+      kind: "agent";
+      agentId: string;
+      agentName: string;
+      classification: AgentClassification;
+      taskId: string | null;
+    }
   | { kind: "person"; userId: string };
 ```
 
@@ -210,9 +225,13 @@ an agent, so other archives still open in older installs.
 - Risk can change its agent without anyone editing the flow.
 - One step covers "have AI do this", whoever does it.
 - The turn lease is never held for an agent.
+- One rule for outside systems: admins class them, authors see it, audit records it.
 
 **Negative**
 
+- Case details can leave the organisation when an author picks an external agent or
+  MCP server. The badge and audit row make that visible; nothing prevents it except
+  not registering the system, or disabling it.
 - An AI task now has three reasons to wait: a review, an agent, or a person
   helping an agent. The chat and run status must tell them apart.
 - An answer is noticed on the next tick, so up to a minute late by default. Installs

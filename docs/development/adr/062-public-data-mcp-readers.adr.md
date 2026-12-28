@@ -35,6 +35,10 @@ case and refuses them, in four ways that compound:
 
 ### 1. Classification is a three-valued enum, and two of its values are flow-usable
 
+> **Amended by ADR-071 §2 (2026-12-28).** All three values are now usable in
+> flows. The class is a marker shown to authors and recorded on each audit row, and
+> `isFlowUsableClassification` is removed. The text below is the original decision.
+
 ```typescript
 export type McpDataClassification = "internal" | "public-read" | "external-write";
 export const isFlowUsableClassification = (value: McpDataClassification): boolean =>

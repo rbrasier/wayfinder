@@ -40,11 +40,13 @@ no register of approved agents and no answer kept as the agent's own.
   same chat.
 - A reviewer can see what was sent, what came back, when, and who or what
   supplied the result.
-- Agents classed as external can never be sent anything by a flow.
+- Internal and external agents can both be used. The class is a marker: authors
+  see it when they pick an agent, and the task, the result and every audit entry
+  record it.
 
 ## 4. Non-goals
 
-- External or third-party agents.
+- Limiting which fields an external agent may receive.
 - Agents as tools inside a conversational step or an AI task.
 - Wayfinder acting as an A2A agent for others to call.
 - Exchanging files with an agent, the gRPC transport, streaming, or agents
@@ -112,9 +114,13 @@ migration.
 - [ ] The message sent holds only the instruction, the picked inputs and the
       expected output fields. An agent step cannot be saved with "everything the
       run knows".
-- [ ] Publishing is refused for a flow that names an external, disabled or
-      missing agent.
-- [ ] An agent reclassified as external or disabled while a task waits is sent
+- [ ] Publishing is refused for a flow that names a disabled or missing agent.
+- [ ] An external agent can be picked, published and called. The author sees an
+      External badge, and the task, the stored result and the audit row all say it
+      was external at the time.
+- [ ] An MCP server classed `external-write` can be picked and run in a flow, with
+      the same badge and its class on the audit row.
+- [ ] An agent disabled while a task waits is sent
       nothing further, and the step goes to its reviewer.
 - [ ] When the agent asks a question, the named person's reply reaches it word
       for word, under the same agent task.
@@ -148,7 +154,7 @@ migration.
 
 ## 11. Out of scope / future work
 
-- External agents, with per-agent limits on which fields they may receive.
+- Per-agent limits on which fields an external agent may receive.
 - Agents as tools in conversational steps and AI tasks.
 - Push updates from agents, file exchange and gRPC.
 - Handing a waiting question or result to a different person.
