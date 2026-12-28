@@ -6,10 +6,11 @@ export const formatAssetSize = (bytes: number): string => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-export const describeDependency = (dependency: FlowExportDependency): string =>
-  dependency.kind === "skill"
-    ? `Skill: ${dependency.name}`
-    : `MCP tool: ${dependency.toolName} on ${dependency.name}`;
+export const describeDependency = (dependency: FlowExportDependency): string => {
+  if (dependency.kind === "skill") return `Skill: ${dependency.name}`;
+  if (dependency.kind === "agent") return `Agent: ${dependency.name}`;
+  return `MCP tool: ${dependency.toolName} on ${dependency.name}`;
+};
 
 export interface InspectionSummary {
   flowName: string;

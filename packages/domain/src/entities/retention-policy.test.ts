@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RETENTION_TARGET_KEYS,
+  RETENTION_WINDOW_KEYS,
   buildRetentionPolicies,
   isRetentionEnabled,
   retentionCutoff,
@@ -33,6 +34,13 @@ describe("buildRetentionPolicies", () => {
     expect(byKey.app_session_messages).toBe(0);
     expect(byKey.app_extraction_runs).toBe(30);
     expect(byKey.ai_flow_observations).toBe(0);
+  });
+
+  it("keeps agent tasks as long as the chats they belong to, with no window of their own", () => {
+    const policies = buildRetentionPolicies({ ...config, appSessionMessagesDays: 120 });
+
+    expect(policies.find((policy) => policy.key === "job_agent_tasks")?.retentionDays).toBe(120);
+    expect(RETENTION_WINDOW_KEYS).not.toContain("job_agent_tasks");
   });
 
   it("includes flow observations, which outlive the sessions they came from", () => {

@@ -1,3 +1,4 @@
+import { isAgentTaskOpen } from "@wayfinder/domain";
 import type { Container } from "./container";
 
 export type SessionAccessOutcome =
@@ -14,9 +15,9 @@ interface AuthorizeOptions {
   // Write actions (upload, delete, regenerate) require send access; a read-only
   // participant is rejected. Reads pass false so viewers still get the resource.
   requireSend: boolean;
-  // Read paths honour the approver grant (ADR-018) so an assigned approver can
-  // view the documents they are signing off on without being a stored
-  // participant. Write paths pass false — the approver grant is read-only.
+  // Read paths honour the grant to whoever has been asked to act, so an assigned
+  // approver can view the documents they are signing off on without being a stored
+  // participant. Write paths pass false — the grant is read-only.
   allowApprover: boolean;
 }
 
@@ -41,7 +42,7 @@ export const authorizeSessionAccess = async (
   const isOwnerOrAdmin = canOverride || session.userId === userId;
   const isApprover =
     options.allowApprover && !isOwnerOrAdmin
-      ? await viewerIsSessionApprover(container, userId, session.id)
+      ? await viewerIsAskedToAct(container, userId, session.id)
       : false;
 
   const accessResult = await container.useCases.resolveSessionAccess.execute({
@@ -59,18 +60,28 @@ export const authorizeSessionAccess = async (
   return { authorized: true, readOnly: accessResult.data.readOnly };
 };
 
-const viewerIsSessionApprover = async (
+// Whoever has been asked to do something on a session may read it without being a
+// stored participant: an approver (ADR-018), matched by user id or by the email the
+// approval was assigned to before they had an account, or a person an agent's task
+// needs, for as long as that task is open (ADR-071 §6).
+export const viewerIsAskedToAct = async (
   container: Container,
   userId: string,
   sessionId: string,
 ): Promise<boolean> => {
-  const approvalsResult = await container.repos.approvals.listBySession(sessionId);
-  if (approvalsResult.error) return false;
-  const userResult = await container.repos.users.findById(userId);
-  const email = userResult.error ? null : userResult.data?.email ?? null;
-  return approvalsResult.data.some(
-    (approval) =>
-      approval.approverUserId === userId ||
-      (email !== null && approval.approverEmail === email),
+  const [approvals, agentTasks, user] = await Promise.all([
+    container.repos.approvals.listBySession(sessionId),
+    container.repos.agentTasks.listBySession(sessionId),
+    container.repos.users.findById(userId),
+  ]);
+  const helpsAgent = (agentTasks.error ? [] : agentTasks.data).some(
+    (task) =>
+      isAgentTaskOpen(task.state) &&
+      (task.awaitingUserId === userId || task.exchange.some((entry) => entry.userId === userId)),
+  );
+  if (helpsAgent) return true;
+  const email = user.error ? null : (user.data?.email ?? null);
+  return (approvals.error ? [] : approvals.data).some(
+    (approval) => approval.approverUserId === userId || (email !== null && approval.approverEmail === email),
   );
 };

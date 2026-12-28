@@ -91,16 +91,20 @@ export const buildStepAssistantMessagesStatement = (sessionId: string, nodeId: s
 // Highest confidence per (session, step) across the batch, aggregated SQL-side
 // so the per-step best the list view shows is one grouped query, not a
 // per-session in-memory reduction over full histories.
+// An agent's result has no confidence because nothing scored it, but it is only
+// stored once accepted, so its step counts as complete (ADR-071 §8).
+const agentResult = sql`${app_session_messages.ai_payload} -> 'stepCompleteConfidence' = 'null'::jsonb`;
+
 export const buildSessionListBestConfidenceStatement = (sessionIds: readonly string[]): SQL => sql`
   SELECT
     ${app_session_messages.session_id} AS session_id,
     ${app_session_messages.step_node_id} AS step_node_id,
-    MAX(${app_session_messages.confidence}) AS best_confidence
+    MAX(COALESCE(${app_session_messages.confidence}, 100)) AS best_confidence
   FROM ${app_session_messages}
   WHERE ${inArray(app_session_messages.session_id, [...sessionIds])}
     AND ${app_session_messages.role} = 'assistant'
     AND ${app_session_messages.step_node_id} IS NOT NULL
-    AND ${app_session_messages.confidence} IS NOT NULL
+    AND (${app_session_messages.confidence} IS NOT NULL OR ${agentResult})
   GROUP BY ${app_session_messages.session_id}, ${app_session_messages.step_node_id}
 `;
 

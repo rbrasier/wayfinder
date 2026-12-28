@@ -10,6 +10,8 @@ import { feedbackRouter } from "./routers/feedback";
 import { featureFlagRouter } from "./routers/feature-flag";
 import { flowRouter } from "./routers/flow";
 import { automationRouter } from "./routers/automation";
+import { agentRouter } from "./routers/agent";
+import { agentTaskRouter } from "./routers/agent-task";
 import { eventWatchRouter } from "./routers/event-watch";
 import { flowVersionRouter } from "./routers/flow-version";
 import { flowTestRouter } from "./routers/flow-test";
@@ -44,6 +46,8 @@ export const appRouter = router({
   usage: usageRouter,
   flow: flowRouter,
   automation: automationRouter,
+  agent: agentRouter,
+  agentTask: agentTaskRouter,
   eventWatch: eventWatchRouter,
   flowVersion: flowVersionRouter,
   flowTest: flowTestRouter,

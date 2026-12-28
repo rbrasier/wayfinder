@@ -55,11 +55,22 @@ export const buildAdvanceUnattendedRun = (container: Container): AdvanceUnattend
     sessionMessages: container.repos.sessionMessages,
     sessionStepOutputs: container.repos.sessionStepOutputs,
     steps: {
-      runAiTask: async (input) =>
-        container.useCases.runAiTaskNode.execute({
+      runAiTask: async (input) => {
+        const result = await container.useCases.runAiTaskNode.execute({
           ...input,
           additionalContext: await buildAiTaskContext(container, input),
-        }),
+        });
+        if (result.data?.outcome !== "waiting_on_agent") return result;
+        // Imported lazily: the agent task worker imports this module.
+        const { kickAgentTask } = await import("./agent-tasks");
+        kickAgentTask(container, result.data.agentTaskId);
+        return result;
+      },
+      // A failed write is left for the scheduler tick, which finds the run has moved
+      // past the step and marks it then.
+      markAgentTaskConsumed: async (agentTaskId) => {
+        await container.repos.agentTasks.transition(agentTaskId, ["succeeded"], { consumedAt: new Date() });
+      },
       runEmail: (input) => container.useCases.runEmailNode.execute(input),
       runAuto: (input) => container.useCases.runAutoNode.execute(input),
       runMcp: (input) => container.useCases.runMcpNode.execute(input),

@@ -15,6 +15,9 @@ const isToolRef = (value: unknown): value is { serverId: string; toolName: strin
   return typeof serverId === "string" && typeof toolName === "string";
 };
 
+const isAgentPerformer = (value: unknown): value is { kind: "agent"; agentId: unknown } =>
+  typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "agent";
+
 interface DependencyIndex {
   localIdBySource: Map<string, string>;
   unresolvedBySource: Map<string, FlowExportDependency>;
@@ -90,6 +93,11 @@ const rewriteNodeConfig = (
     // Null rather than left in place: a foreign server id is not a working
     // config, and the node's flag plus the publish gate is what surfaces it.
     config.serverId = localId ?? null;
+  }
+
+  const { performer } = node.config;
+  if (isAgentPerformer(performer)) {
+    config.performer = { ...performer, agentId: index.localIdBySource.get(`agent:${performer.agentId}:`) ?? null };
   }
 
   const unresolved = index.unresolvedByNode.get(node.id);

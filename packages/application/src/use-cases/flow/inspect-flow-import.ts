@@ -5,6 +5,7 @@ import type {
   FlowImportInspection,
   IFlowArchiveReader,
   IMcpServerRepository,
+  IRemoteAgentRepository,
   ISkillRepository,
   Result,
 } from "@wayfinder/domain";
@@ -19,12 +20,16 @@ export interface InspectFlowImportInput {
 export const loadDependencyCandidates = async (
   skills: ISkillRepository,
   mcpServers: IMcpServerRepository,
+  agents: Pick<IRemoteAgentRepository, "list">,
 ): Promise<Result<DependencyCandidates>> => {
   const skillList = await skills.list();
   if (skillList.error) return err(skillList.error);
 
   const serverList = await mcpServers.list();
   if (serverList.error) return err(serverList.error);
+
+  const agentList = await agents.list();
+  if (agentList.error) return err(agentList.error);
 
   return ok({
     skills: skillList.data
@@ -37,6 +42,11 @@ export const loadDependencyCandidates = async (
         label: server.label,
         dataClassification: server.dataClassification,
       })),
+    agents: agentList.data.map((agent) => ({
+      id: agent.id,
+      label: agent.label,
+      classification: agent.classification,
+    })),
   });
 };
 
@@ -49,6 +59,7 @@ export class InspectFlowImport {
     private readonly archiveReader: IFlowArchiveReader,
     private readonly skills: ISkillRepository,
     private readonly mcpServers: IMcpServerRepository,
+    private readonly agents: Pick<IRemoteAgentRepository, "list">,
     private readonly limits: FlowArchiveLimits = FLOW_ARCHIVE_LIMITS,
   ) {}
 
@@ -56,7 +67,7 @@ export class InspectFlowImport {
     const contents = await this.archiveReader.read(input.archive, this.limits);
     if (contents.error) return err(contents.error);
 
-    const candidates = await loadDependencyCandidates(this.skills, this.mcpServers);
+    const candidates = await loadDependencyCandidates(this.skills, this.mcpServers, this.agents);
     if (candidates.error) return err(candidates.error);
 
     const outcome = resolveFlowDependencies(contents.data.manifest.dependencies, candidates.data);

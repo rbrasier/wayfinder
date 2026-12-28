@@ -11,7 +11,8 @@ export type RetentionTargetKey =
   | "app_error_log"
   | "app_notification_log"
   | "app_extraction_runs"
-  | "ai_flow_observations";
+  | "ai_flow_observations"
+  | "job_agent_tasks";
 
 // Fixed iteration order so a sweep run is deterministic and the render tests can
 // assert a stable shape.
@@ -23,7 +24,16 @@ export const RETENTION_TARGET_KEYS: readonly RetentionTargetKey[] = [
   "app_notification_log",
   "app_extraction_runs",
   "ai_flow_observations",
+  "job_agent_tasks",
 ] as const;
+
+// The targets with a window of their own. Agent tasks hold the same case details as
+// the chat they belong to, so they follow the session messages window (ADR-071 §7).
+export type RetentionWindowKey = Exclude<RetentionTargetKey, "job_agent_tasks">;
+
+export const RETENTION_WINDOW_KEYS = RETENTION_TARGET_KEYS.filter(
+  (key): key is RetentionWindowKey => key !== "job_agent_tasks",
+);
 
 export interface RetentionPolicy {
   readonly key: RetentionTargetKey;
@@ -51,6 +61,7 @@ const LABELS: Record<RetentionTargetKey, string> = {
   app_notification_log: "Notification log",
   app_extraction_runs: "Extraction runs",
   ai_flow_observations: "Flow memory observations",
+  job_agent_tasks: "Agent tasks",
 };
 
 export const buildRetentionPolicies = (config: RetentionConfig): RetentionPolicy[] => {
@@ -62,6 +73,7 @@ export const buildRetentionPolicies = (config: RetentionConfig): RetentionPolicy
     app_notification_log: config.appNotificationLogDays,
     app_extraction_runs: config.appExtractionRunsDays,
     ai_flow_observations: config.aiFlowObservationsDays,
+    job_agent_tasks: config.appSessionMessagesDays,
   };
   return RETENTION_TARGET_KEYS.map((key) => ({
     key,

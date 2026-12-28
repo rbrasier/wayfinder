@@ -1,12 +1,12 @@
 import type { StepOutputField } from "@wayfinder/domain";
+import { COMPLETE_CONFIDENCE_THRESHOLD, completionScore } from "./step-completion";
 import { orderStepIds } from "./step-order";
-
-const COMPLETE_CONFIDENCE_THRESHOLD = 90;
 
 interface StepDataMessage {
   role: string;
   stepNodeId: string | null;
   confidence: number | null;
+  aiPayload?: { stepCompleteConfidence: number | null } | null;
   createdAt: Date;
 }
 
@@ -51,11 +51,12 @@ export interface BuildCompletedStepDataInput {
 export const buildCompletedStepData = (input: BuildCompletedStepDataInput): CompletedStepData[] => {
   const bestByNode = new Map<string, { confidence: number; completedAt: Date }>();
   for (const message of input.messages) {
-    if (message.role !== "assistant" || !message.stepNodeId || message.confidence === null) continue;
+    const confidence = completionScore(message);
+    if (!message.stepNodeId || confidence === null) continue;
     const existing = bestByNode.get(message.stepNodeId);
-    if (!existing || message.confidence > existing.confidence) {
+    if (!existing || confidence > existing.confidence) {
       bestByNode.set(message.stepNodeId, {
-        confidence: message.confidence,
+        confidence,
         completedAt: message.createdAt,
       });
     }

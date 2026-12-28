@@ -139,6 +139,16 @@ describe("collectDependencies", () => {
     expect(collectDependencies(snapshot)).toEqual([]);
   });
 
+  it("collects the agent an AI task is given to", () => {
+    const snapshot = snapshotOf([
+      node("node-1", "ai_task", { performer: { kind: "agent", agentId: "agent-1", timeLimitMinutes: 60 } }),
+      node("node-2", "ai_task", { performer: { kind: "agent", agentId: null, timeLimitMinutes: 60 } }),
+      node("node-3", "ai_task", { performer: { kind: "wayfinder" } }),
+    ]);
+
+    expect(collectDependencies(snapshot)).toEqual([{ kind: "agent", localId: "agent-1", nodeIds: ["node-1"] }]);
+  });
+
   it("ignores malformed config rather than throwing on it", () => {
     const snapshot = snapshotOf([
       node("node-1", "conversational", { skillRefs: "not-an-array" }),

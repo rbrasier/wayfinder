@@ -13,10 +13,10 @@ export const unresolvedDependenciesOf = (
   );
 };
 
-const describe = (dependency: FlowExportDependency): string =>
-  dependency.kind === "skill"
-    ? `skill "${dependency.name}"`
-    : `MCP tool "${dependency.toolName}" on "${dependency.name}"`;
+const describe = (dependency: FlowExportDependency): string => {
+  if (dependency.kind === "mcp_tool") return `MCP tool "${dependency.toolName}" on "${dependency.name}"`;
+  return `${dependency.kind} "${dependency.name}"`;
+};
 
 export interface UnresolvedBadgeModel {
   count: number;

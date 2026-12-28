@@ -8,6 +8,7 @@ import {
   AlertCircle,
   BarChart2,
   BookOpen,
+  Bot,
   ChevronDown,
   Clock,
   FlaskConical,
@@ -119,6 +120,7 @@ const buildUserNav = (
 interface AdminNavContext {
   readonly skillsEnabled: boolean;
   readonly mcpEnabled: boolean;
+  readonly agentsEnabled: boolean;
   readonly canCurate: boolean;
   readonly organisationsEnabled: boolean;
   readonly extractionEnabled: boolean;
@@ -130,18 +132,20 @@ interface AdminNavContext {
 const buildAdminNav = ({
   skillsEnabled,
   mcpEnabled,
+  agentsEnabled,
   canCurate,
   organisationsEnabled,
   extractionEnabled,
   configurationAttention,
   eventWatchAttention,
 }: AdminNavContext): NavGroup[] => {
-  // Skills + MCP Servers are hidden when their feature flag is disabled — an
+  // Skills, MCP Servers and Agents are hidden when their feature flag is disabled — an
   // admin who turned the flag off should not see the surface it controls.
   // Admins can still re-enable via /admin/flags in the Advanced group.
   const flowSettingsItems: NavItem[] = [];
   if (skillsEnabled) flowSettingsItems.push({ href: "/admin/skills", icon: Sparkles, label: "Skills" });
   if (mcpEnabled) flowSettingsItems.push({ href: "/admin/mcp-servers", icon: Plug, label: "MCP Servers" });
+  if (agentsEnabled) flowSettingsItems.push({ href: "/admin/agents", icon: Bot, label: "Agents" });
   // Knowledge lives only in Flow Settings; the page still enforces
   // knowledge:curate regardless (ADR-021).
   if (canCurate) flowSettingsItems.push({ href: "/knowledge", icon: BookOpen, label: "Knowledge" });
@@ -457,6 +461,11 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
     { key: "mcp" },
     { enabled: showsTechnicalArea },
   );
+  // An agent can only be given an AI task, so the register follows that step's flag.
+  const aiTaskFlagQuery = trpc.featureFlag.isAdminSurfaceEnabled.useQuery(
+    { key: "ai_task_node" },
+    { enabled: showsTechnicalArea },
+  );
   const organisationsEnabledQuery = trpc.organisation.isEnabled.useQuery(undefined, {
     enabled: isAdmin,
   });
@@ -487,6 +496,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   const adminNav = filterAdminNavGroups(buildAdminNav({
     skillsEnabled: skillsFlagQuery.data ?? false,
     mcpEnabled: mcpFlagQuery.data ?? false,
+    agentsEnabled: aiTaskFlagQuery.data ?? false,
     canCurate,
     organisationsEnabled: organisationsEnabledQuery.data ?? false,
     extractionEnabled,

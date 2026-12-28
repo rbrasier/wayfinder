@@ -1,31 +1,13 @@
 import type { SessionEvent } from "@wayfinder/domain";
 import type { ResolvedSession } from "@wayfinder/adapters";
-import { getContainer, type Container } from "@/lib/container";
+import { getContainer } from "@/lib/container";
+import { viewerIsAskedToAct } from "@/lib/session-access";
 import { withPrincipal } from "@/lib/with-principal";
 import { resolveCanOversee } from "@/lib/oversight";
 
 // A long-lived Node connection, never cached or statically rendered.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-// Mirrors the session router: a non-owner approver may watch the session they are
-// signing off on, matched by user id or by the email the approval was assigned to
-// (ADR-018).
-async function isSessionApprover(
-  container: Container,
-  userId: string,
-  sessionId: string,
-): Promise<boolean> {
-  const approvalsResult = await container.repos.approvals.listBySession(sessionId);
-  if (approvalsResult.error) return false;
-  const userResult = await container.repos.users.findById(userId);
-  const email = userResult.error ? null : userResult.data?.email ?? null;
-  return approvalsResult.data.some(
-    (approval) =>
-      approval.approverUserId === userId ||
-      (email !== null && approval.approverEmail === email),
-  );
-}
 
 // Server-Sent Events stream for one session (scaling wall #2). Replaces the 2 s
 // typing poll and 3 s session poll: the client opens one EventSource and the
@@ -44,13 +26,13 @@ async function handleGET(
   if (!sessionResult.data) return new Response("Session not found", { status: 404 });
   const { session, flow } = sessionResult.data;
 
-  // Watching is a read; viewers and approvers may subscribe. Authorise against
+  // Watching is a read; viewers and anyone asked to act may subscribe. Authorise against
   // participant rows exactly as the page load does, so a non-visible flow is 403.
   const canOverride = await resolveCanOversee(container, principal);
   const isOwnerOrAdmin = canOverride || session.userId === principal.userId;
   const isApprover = isOwnerOrAdmin
     ? false
-    : await isSessionApprover(container, principal.userId, session.id);
+    : await viewerIsAskedToAct(container, principal.userId, session.id);
   const access = await container.useCases.resolveSessionAccess.execute({
     session,
     flow,

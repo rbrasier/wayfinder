@@ -1,4 +1,12 @@
-import { isEmailAddressAllowed, type AutomationConfig, type EmailRecipient } from "@wayfinder/domain";
+import {
+  aiTaskPerformerOf,
+  isEmailAddressAllowed,
+  type AiTaskNodeConfig,
+  type AutomationConfig,
+  type EmailRecipient,
+  type RemoteAgent,
+  type Result,
+} from "@wayfinder/domain";
 
 export interface AutomationStepGuardDependencies {
   isFeatureEnabledForUser: (
@@ -7,6 +15,7 @@ export interface AutomationStepGuardDependencies {
     isAdmin: boolean,
   ) => Promise<{ data?: boolean; error?: unknown }>;
   getAutomationConfig: () => Promise<AutomationConfig>;
+  findAgent: (id: string) => Promise<Result<RemoteAgent | null>>;
 }
 
 export interface AutomationStepRejection {
@@ -20,8 +29,10 @@ const STEP_FLAGS: Record<string, { flag: string; label: string }> = {
 };
 
 // The server-side half of the AI task and Email editors (ADR-065 §6a): the
-// author must hold the step's flag, and an Email step may only name fixed
-// addresses on an allowed domain. Null means the save may go ahead.
+// author must hold the step's flag, an Email step may only name fixed addresses on
+// an allowed domain, and an AI task may only name a registered agent. A disabled
+// one can still be saved, so the step stays editable; publishing refuses it. Null
+// means the save may go ahead.
 export const automationStepRejection = async (
   dependencies: AutomationStepGuardDependencies,
   userId: string,
@@ -36,8 +47,25 @@ export const automationStepRejection = async (
   if (enabled.error || enabled.data !== true) {
     return { code: "FORBIDDEN", message: `${step.label} steps are not available to you.` };
   }
-  if (type !== "email" || !config) return null;
+  if (!config) return null;
+  return type === "email" ? emailRejection(dependencies, config) : agentRejection(dependencies, config);
+};
 
+const agentRejection = async (
+  dependencies: AutomationStepGuardDependencies,
+  config: Record<string, unknown>,
+): Promise<AutomationStepRejection | null> => {
+  const performer = aiTaskPerformerOf(config as unknown as AiTaskNodeConfig);
+  if (performer.kind !== "agent" || !performer.agentId) return null;
+  const agent = await dependencies.findAgent(performer.agentId);
+  if (agent.data) return null;
+  return { code: "BAD_REQUEST", message: "The agent chosen for this task is not registered." };
+};
+
+const emailRejection = async (
+  dependencies: AutomationStepGuardDependencies,
+  config: Record<string, unknown>,
+): Promise<AutomationStepRejection | null> => {
   const { emailAllowedDomains } = await dependencies.getAutomationConfig();
   const recipients = Array.isArray(config.recipients) ? (config.recipients as EmailRecipient[]) : [];
   const blocked = recipients.find(

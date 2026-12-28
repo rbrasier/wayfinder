@@ -20,6 +20,7 @@ const toolDependency = (name: string, toolName = "lookup"): FlowExportDependency
 const candidates = (overrides: Partial<DependencyCandidates> = {}): DependencyCandidates => ({
   skills: [],
   servers: [],
+  agents: [],
   ...overrides,
 });
 
@@ -147,5 +148,35 @@ describe("resolveFlowDependencies — shape", () => {
 
     expect(outcome.resolved).toHaveLength(1);
     expect(outcome.unresolved).toHaveLength(1);
+  });
+});
+
+describe("resolveFlowDependencies — agents", () => {
+  const dependency: FlowExportDependency = { kind: "agent", sourceId: "source-agent", name: "Fraud check", nodeIds: ["node-1"] };
+  const agent = (id: string, classification: "internal" | "external" = "internal") => ({
+    id,
+    label: "Fraud check",
+    classification,
+  });
+
+  it("matches an agent by name", () => {
+    const outcome = resolveFlowDependencies([dependency], candidates({ agents: [agent("local-agent")] }));
+
+    expect(outcome.resolved).toEqual([{ dependency, localId: "local-agent" }]);
+    expect(outcome.warnings).toEqual([]);
+  });
+
+  it("says when the agent found here is external", () => {
+    const outcome = resolveFlowDependencies([dependency], candidates({ agents: [agent("local-agent", "external")] }));
+
+    expect(outcome.resolved).toHaveLength(1);
+    expect(outcome.warnings[0]).toContain("external");
+  });
+
+  it("leaves it for the author when none, or more than one, has the name", () => {
+    expect(resolveFlowDependencies([dependency], candidates()).unresolved).toEqual([dependency]);
+    const ambiguous = resolveFlowDependencies([dependency], candidates({ agents: [agent("a"), agent("b")] }));
+    expect(ambiguous.unresolved).toEqual([dependency]);
+    expect(ambiguous.warnings[0]).toContain("2 agents here are named");
   });
 });

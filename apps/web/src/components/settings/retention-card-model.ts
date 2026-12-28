@@ -1,4 +1,4 @@
-import type { RetentionPolicy } from "@wayfinder/domain";
+import { RETENTION_WINDOW_KEYS, type RetentionPolicy, type RetentionTargetKey } from "@wayfinder/domain";
 
 export const KEEP_FOREVER_LABEL = "Keep forever";
 
@@ -17,23 +17,27 @@ export interface RetentionRow {
   retentionDays: number;
   windowLabel: string;
   isSweeping: boolean;
-  // Observations are the one target holding text taken verbatim from a session,
-  // and they outlive the sessions they came from, so the card says so rather
-  // than leaving an admin to infer it.
   note: string | null;
 }
 
 const OBSERVATION_NOTE =
   "Holds evidence quoted from real sessions, and is not deleted when a chat is. This window is the only thing that removes it.";
 
+// What a window covers beyond its name, said on the card rather than left for an
+// admin to infer.
+const NOTES: Partial<Record<RetentionTargetKey, string>> = {
+  ai_flow_observations: OBSERVATION_NOTE,
+  app_session_messages: "Also covers finished tasks sent to agents.",
+};
+
 export const retentionRows = (policies: RetentionPolicy[]): RetentionRow[] =>
-  policies.map((policy) => ({
+  policies.filter((policy) => RETENTION_WINDOW_KEYS.some((key) => key === policy.key)).map((policy) => ({
     key: policy.key,
     label: policy.label,
     retentionDays: policy.retentionDays,
     windowLabel: windowLabel(policy.retentionDays),
     isSweeping: policy.retentionDays > 0,
-    note: policy.key === "ai_flow_observations" ? OBSERVATION_NOTE : null,
+    note: NOTES[policy.key] ?? null,
   }));
 
 // An admin typing into a "days" box can leave it empty mid-edit; that is not a

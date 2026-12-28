@@ -31,7 +31,7 @@ import {
   SystemClock,
   nodeWebhookCrypto,
   type createDatabase,
-  type SecretCipher,
+  type SettingsEncryptionService,
 } from "@wayfinder/adapters";
 import type {
   AutomationConfig,
@@ -44,18 +44,23 @@ import type {
   IFlowVersionRepository,
   IGroupRepository,
   ILanguageModel,
+  ILogger,
   INotificationLogRepository,
   IObjectStorage,
   IReportingLineResolver,
   ISessionMessageRepository,
   ISessionRepository,
   ISessionStepOutputRepository,
+  IUnitOfWork,
   IUserRepository,
 } from "@wayfinder/domain";
+import { buildAgents } from "./container-agents";
 
 export interface AutomationDependencies {
   db: ReturnType<typeof createDatabase>;
-  secretCipher: SecretCipher;
+  secretCipher: SettingsEncryptionService;
+  unitOfWork: IUnitOfWork;
+  logger: ILogger;
   languageModel: ILanguageModel;
   sessions: ISessionRepository;
   sessionMessages: ISessionMessageRepository;
@@ -86,6 +91,26 @@ export const buildAutomation = (deps: AutomationDependencies) => {
   const eventWatches = new DrizzleEventWatchRepository(deps.db, deps.secretCipher);
   const outboundHttp = new FetchOutboundHttpClient();
   const graph = { flowVersions: deps.flowVersions, flowNodes: deps.flowNodes, flowEdges: deps.flowEdges };
+  const notifyUnattendedIncident = new NotifyUnattendedIncident(
+    deps.notificationLog,
+    deps.emailSender,
+    deps.users,
+    deps.auditLogger,
+    deps.notificationConfig,
+  );
+  const agents = buildAgents({
+    db: deps.db,
+    encryption: deps.secretCipher,
+    unitOfWork: deps.unitOfWork,
+    languageModel: deps.languageModel,
+    sessions: deps.sessions,
+    sessionStepOutputs: deps.sessionStepOutputs,
+    graph,
+    reportingLines: deps.reportingLineResolver,
+    incidents: notifyUnattendedIncident,
+    auditLogger: deps.auditLogger,
+    logger: deps.logger,
+  });
   const webhookDependencies = {
     flows: deps.flows,
     triggers: flowTriggers,
@@ -113,16 +138,22 @@ export const buildAutomation = (deps: AutomationDependencies) => {
     sessionMessages: deps.sessionMessages,
   });
 
-  const listTriggerRuns = new ListTriggerRuns({ runs: unattendedRuns, graph, approvals: deps.approvals });
+  const listTriggerRuns = new ListTriggerRuns({
+    runs: unattendedRuns,
+    graph,
+    approvals: deps.approvals,
+    agentTasks: agents.repos.agentTasks,
+  });
 
   // 60 calls a minute per flow, with a burst of 60 (ADR-064 §3). Per instance,
   // like the chat and auth limiters, until a shared store exists.
   const webhookRateLimiter = new InMemoryRateLimiter({ capacity: 60, refillPerSecond: 1 }, 10_000, new SystemClock());
 
   return {
-    services: { webhookRateLimiter, outboundHttp },
-    repos: { flowTriggers, unattendedRuns, eventWatches },
+    services: { webhookRateLimiter, outboundHttp, ...agents.services },
+    repos: { flowTriggers, unattendedRuns, eventWatches, ...agents.repos },
     useCases: {
+      ...agents.useCases,
       runAiTaskNode: new RunAiTaskNode(
         deps.languageModel,
         deps.sessionMessages,
@@ -130,6 +161,7 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         deps.approvals,
         deps.confirmAndSend,
         deps.reportingLineResolver,
+        agents.startAgentTask,
       ),
       runEmailNode: new RunEmailNode({
         users: deps.users,
@@ -141,13 +173,7 @@ export const buildAutomation = (deps: AutomationDependencies) => {
         auditLogger: deps.auditLogger,
         loadAutomationConfig: deps.loadAutomationConfig,
       }),
-      notifyUnattendedIncident: new NotifyUnattendedIncident(
-        deps.notificationLog,
-        deps.emailSender,
-        deps.users,
-        deps.auditLogger,
-        deps.notificationConfig,
-      ),
+      notifyUnattendedIncident,
       startUnattendedRun,
       listTriggerRuns,
       listEventWatches: new ListEventWatches({ watches: eventWatches, runs: listTriggerRuns }),

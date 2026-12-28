@@ -20,6 +20,7 @@ import type {
   IFlowRepository,
   IMcpServerRepository,
   IObjectStorage,
+  IRemoteAgentRepository,
   ISkillRepository,
   Result,
 } from "@wayfinder/domain";
@@ -50,6 +51,7 @@ export class ImportFlow {
     private readonly archiveReader: IFlowArchiveReader,
     private readonly skills: ISkillRepository,
     private readonly mcpServers: IMcpServerRepository,
+    private readonly agents: Pick<IRemoteAgentRepository, "list">,
     private readonly objectStorage: IObjectStorage,
     private readonly flows: IFlowRepository,
     private readonly flowNodes: IFlowNodeRepository,
@@ -65,7 +67,7 @@ export class ImportFlow {
 
     const { manifest, assets } = contents.data;
 
-    const candidates = await loadDependencyCandidates(this.skills, this.mcpServers);
+    const candidates = await loadDependencyCandidates(this.skills, this.mcpServers, this.agents);
     if (candidates.error) return err(candidates.error);
 
     const outcome = resolveFlowDependencies(manifest.dependencies, candidates.data);

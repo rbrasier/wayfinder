@@ -19,6 +19,7 @@ import type {
   NewFlowEdge,
   NewFlowNode,
   RestoreVersion,
+  RemoteAgent,
   Result,
   UpsertDraftVersion,
 } from "@wayfinder/domain";
@@ -286,6 +287,7 @@ describe("PublishFlowVersion", () => {
   let audit: FakeAuditLogger;
   let mcpServers: FakeMcpServerRepository;
   let useCase: PublishFlowVersion;
+  let agentStatus: RemoteAgent["status"];
 
   beforeEach(() => {
     flows = new FakeFlowRepository();
@@ -305,7 +307,32 @@ describe("PublishFlowVersion", () => {
       versions,
       audit,
       mcpServers as unknown as IMcpServerRepository,
+      { findById: async (id) => ok(id === "agent-1" ? ({ label: "Fraud check", status: agentStatus } as RemoteAgent) : null) },
     );
+  });
+
+  it.each([
+    ["active", "agent-1", null],
+    ["disabled", "agent-1", 'The agent "Fraud check" is disabled.'],
+    ["active", "agent-gone", "no longer registered"],
+  ] as const)("checks that a task's agent can be called (%s, %s)", async (status, agentId, reason) => {
+    agentStatus = status;
+    nodes.nodes.set(
+      "node-3",
+      makeNode({
+        id: "node-3",
+        type: "ai_task",
+        name: "Score fraud risk",
+        config: { performer: { kind: "agent", agentId, timeLimitMinutes: 60 } },
+      }),
+    );
+
+    const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+    if (!reason) return expect(result.error).toBeUndefined();
+    expect(result.error?.message).toContain("Score fraud risk");
+    expect(result.error?.message).toContain(reason);
+    expect(versions.versions).toHaveLength(0);
   });
 
   it("refuses to publish a step that reshapes a verbatim-only connection's results", async () => {
