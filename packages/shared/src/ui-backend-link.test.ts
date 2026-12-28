@@ -13,6 +13,14 @@ describe("the link between the UI and the backend", () => {
     });
   });
 
+  it("tells a refused signature apart from a visitor who is signed out", () => {
+    const response = linkProblemResponse({ kind: "caller-refused" });
+
+    expect(response.status).toBe(401);
+    expect(readLinkProblem(response.headers)).toEqual({ kind: "caller-refused" });
+    expect(readLinkProblem(new Response(null, { status: 401 }).headers)).toBeNull();
+  });
+
   it("tells an unreachable backend apart from one that went silent", () => {
     expect(linkProblemResponse({ kind: "backend-unavailable" }).status).toBe(502);
     expect(linkProblemResponse({ kind: "backend-timeout" }).status).toBe(504);

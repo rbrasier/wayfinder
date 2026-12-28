@@ -1,5 +1,6 @@
 import { setResponseCookie } from "./response-helpers";
-import { IMPERSONATION_COOKIE_NAME, type ResolvedSession } from "@wayfinder/adapters";
+import type { ResolvedSession } from "@wayfinder/adapters";
+import { IMPERSONATION_COOKIE_NAME } from "@wayfinder/shared";
 import type { ImpersonationTicket } from "@wayfinder/domain";
 
 /**

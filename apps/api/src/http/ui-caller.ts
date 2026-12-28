@@ -1,4 +1,4 @@
-import type { Request, RequestHandler } from "express";
+import type { Request, RequestHandler, Response } from "express";
 import { jwtVerify } from "jose";
 import {
   API_CONTRACT,
@@ -15,6 +15,10 @@ import {
   type LinkProblem,
   type UiCallerClaims,
 } from "@wayfinder/shared";
+
+const refuse = (response: Response, problem: LinkProblem): void => {
+  response.status(linkProblemStatus(problem)).set(linkProblemHeaders(problem)).json(linkProblemBody(problem));
+};
 
 const verifiedRequests = new WeakSet<Request>();
 
@@ -50,17 +54,14 @@ export const requireUiCaller = (secret: string): RequestHandler => {
   return async (request, response, next) => {
     const claims = await readClaims(request.get(UI_CALLER_HEADER), key);
     if (!claims || claims.method !== request.method || claims.path !== request.originalUrl) {
-      response.status(401).json({ error: "Unauthorized" });
-      return;
+      return refuse(response, { kind: "caller-refused" });
     }
     if (claims.contract !== API_CONTRACT) {
-      const problem: LinkProblem = {
+      return refuse(response, {
         kind: "contract-mismatch",
         uiContract: claims.contract,
         backendContract: API_CONTRACT,
-      };
-      response.status(linkProblemStatus(problem)).set(linkProblemHeaders(problem)).json(linkProblemBody(problem));
-      return;
+      });
     }
     verifiedRequests.add(request);
     next();

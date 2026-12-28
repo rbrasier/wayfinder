@@ -22,7 +22,7 @@ const readAll = async (request: IncomingMessage): Promise<Buffer> => {
 };
 
 const forwarderTo = (backendUrl: string, idleTimeoutMs = 5_000) =>
-  createForwarder({ backendUrl, idleTimeoutMs, signCaller: async () => ({}) });
+  createForwarder({ backendUrl, idleTimeoutMs, signCaller: async () => ({}), forwardsInternalRoutes: false });
 
 afterEach(() => {
   for (const server of servers.splice(0)) {
@@ -120,6 +120,7 @@ describe("createForwarder", () => {
       backendUrl,
       idleTimeoutMs: 5_000,
       signCaller: async (method, path) => ({ "x-caller": `ui ${method} ${path}` }),
+      forwardsInternalRoutes: false,
     });
 
     await forward(
@@ -172,6 +173,36 @@ describe("createForwarder", () => {
     expect(readLinkProblem(outdated.headers)).toEqual({ kind: "browser-outdated" });
     expect(calls).toBe(0);
     expect((await forward(from(API_CONTRACT))).status).toBe(200);
+  });
+
+  it.each(["/api/internal/scheduler/tick", "/api/INTERNAL/scheduler/tick", "/api/%69nternal/scheduler/tick", "/api//internal/x"])(
+    "keeps %s from the outside in a split deployment",
+    async (path) => {
+      let isCalled = false;
+      const backendUrl = await startBackend((_request, response) => {
+        isCalled = true;
+        response.end();
+      });
+
+      const response = await forwarderTo(backendUrl)(new Request(`http://ui.example${path}`, { method: "POST" }));
+
+      expect(response.status).toBe(404);
+      expect(isCalled).toBe(false);
+    },
+  );
+
+  it("passes internal addresses on in a combined deployment, where the scheduler calls the UI", async () => {
+    const backendUrl = await startBackend((_request, response) => response.end("ticked"));
+    const forward = createForwarder({
+      backendUrl,
+      idleTimeoutMs: 5_000,
+      signCaller: async () => ({}),
+      forwardsInternalRoutes: true,
+    });
+
+    const response = await forward(new Request("http://ui.example/api/internal/scheduler/tick", { method: "POST" }));
+
+    expect(await response.text()).toBe("ticked");
   });
 
   it("answers 502 when the backend cannot be reached", async () => {

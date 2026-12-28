@@ -189,7 +189,7 @@ jobs:
       # The build is the one `next build` ships, so the suite also exercises
       # production behaviour, such as Better Auth's own sign-in rate limit.
       - name: Build app
-        run: pnpm --filter @wayfinder/web build
+        run: pnpm --filter @wayfinder/api --filter @wayfinder/web build
 
       # Tee to a file as well as the log: the "Start app" step finishes as soon as
       # the process is backgrounded, so anything the server prints afterwards is
@@ -329,7 +329,7 @@ jobs:
       # A production build, as in the shards above. AUTH_METHOD is read at
       # runtime, so the build itself is the ordinary one.
       - name: Build app
-        run: pnpm --filter @wayfinder/web build
+        run: pnpm --filter @wayfinder/api --filter @wayfinder/web build
 
       - name: Start app in PKI mode
         run: pnpm --filter @wayfinder/web start > /tmp/app.log 2>&1 &

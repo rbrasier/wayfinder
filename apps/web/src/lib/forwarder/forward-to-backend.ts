@@ -18,6 +18,7 @@ export interface ForwarderOptions {
   // on total duration: a chat turn runs for minutes and an event stream for hours.
   readonly idleTimeoutMs: number;
   readonly signCaller: UiCallerSigner;
+  readonly forwardsInternalRoutes: boolean;
 }
 
 export type Forward = (request: Request) => Promise<Response>;
@@ -80,6 +81,16 @@ const isFromOutdatedTab = (request: Request): boolean => {
   return contract !== null && contract !== API_CONTRACT;
 };
 
+// Express matches paths whatever their case, so an exact comparison would not do.
+const isInternal = (request: Request): boolean => {
+  const { pathname } = new URL(request.url);
+  try {
+    return /^\/+api\/+internal(\/|$)/i.test(decodeURIComponent(pathname));
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Passes a browser's request to the backend and its answer back, streaming both.
  *
@@ -128,6 +139,9 @@ export const createForwarder = (options: ForwarderOptions): Forward => {
   };
 
   return async (request) => {
+    if (!options.forwardsInternalRoutes && isInternal(request)) {
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
     if (isFromOutdatedTab(request)) return linkProblemResponse({ kind: "browser-outdated" });
     try {
       return toResponse(request.method, await openBackendRequest(request));

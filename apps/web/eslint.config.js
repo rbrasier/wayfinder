@@ -16,6 +16,10 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 import globals from "globals";
 import eslintConfigPrettier from "eslint-config-prettier";
 
+const ADAPTERS_MESSAGE =
+  "The UI may import only @wayfinder/adapters/telemetry. Call the backend instead (ADR-071 §1).";
+const BACKEND_MESSAGE = "Backend code belongs in apps/api (ADR-071 §1).";
+
 export default tseslint.config(
   {
     ignores: ["**/dist/**", "**/.next/**", "**/node_modules/**"],
@@ -23,6 +27,11 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   jsxA11y.flatConfigs.strict,
+  {
+    // The launcher runs unbuilt, so it is plain JavaScript.
+    files: ["**/*.mjs"],
+    languageOptions: { globals: { ...globals.node } },
+  },
   {
     files: ["**/*.ts", "**/*.tsx"],
     languageOptions: {
@@ -77,6 +86,32 @@ export default tseslint.config(
       "jsx-a11y/role-has-required-aria-props": "error", // 4.1.2
       "jsx-a11y/role-supports-aria-props": "error", // 4.1.2
       "jsx-a11y/tabindex-no-positive": "error", // 2.4.3 Focus Order
+    },
+  },
+  {
+    // The UI holds no credentials and reaches the backend only over HTTP (ADR-071).
+    // An import that pulled in backend code would undo both without failing a build.
+    files: ["src/**/*.{ts,tsx,mjs}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "@wayfinder/adapters", message: ADAPTERS_MESSAGE },
+            { name: "better-auth", message: BACKEND_MESSAGE },
+            { name: "postgres", message: BACKEND_MESSAGE },
+          ],
+          patterns: [
+            { group: ["@wayfinder/adapters/*", "!@wayfinder/adapters/telemetry"], message: ADAPTERS_MESSAGE },
+            {
+              group: ["@wayfinder/api", "@wayfinder/api/*"],
+              allowTypeImports: true,
+              message: "The UI may import only types from @wayfinder/api. Call the backend instead (ADR-071 §1).",
+            },
+            { group: ["drizzle-orm", "@ai-sdk/*", "!@ai-sdk/react", "langfuse"], message: BACKEND_MESSAGE },
+          ],
+        },
+      ],
     },
   },
   eslintConfigPrettier,

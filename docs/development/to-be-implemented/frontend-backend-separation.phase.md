@@ -214,6 +214,34 @@ running turns finish up to a deadline.
 - `restart.sh` and `pnpm dev` start both halves with no new steps.
 - Run the existing browser suite in both modes.
 
+**Settled while building:**
+
+- A page asks the backend who is viewing it through one new public query,
+  `user.viewer`. It answers "nobody" for an expired session, which would otherwise be
+  written to the admin error log on every visit.
+- A backend that rejects the UI's signature says so ("Backend refused the
+  connection"), and the message names `UI_BACKEND_SECRET`. Without it, a mistyped
+  secret looks like everyone being signed out.
+- The credential check also runs when Next.js itself starts, for hosts such as Lambda
+  that do not use the launcher.
+- The UI process no longer writes its own crashes to the admin error log, because it
+  has no database. They go to its console output.
+- In `pnpm dev` the backend restarts when its source changes.
+
+**Measured** against `main` on the same machine and data (30 requests each, median):
+
+| | `main` | Combined |
+| --- | --- | --- |
+| `/chats`, first byte / complete | 14 / 23 ms | 12 / 18 ms |
+| `/flows` | 12 / 19 ms | 11 / 16 ms |
+| `/admin/users` | 11 / 18 ms | 11 / 15 ms |
+| `/login` | 9 / 12 ms | 8 / 10 ms |
+| `user.me` through `/api/trpc` | 3.4 ms | 3.4 ms |
+| Memory after those requests | 472 MB | 621 MB |
+
+The browser suite gives the same result in both modes as on `main`: one test fails on
+all three (`phase-off-system-approval`, "recording it advances the session").
+
 **Tests:** launcher exits when either child does; the refusal list covers every
 secret in the backend schema; prefetching under impersonation returns the simulated
 user's data.

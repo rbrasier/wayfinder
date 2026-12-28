@@ -4,4 +4,4 @@
 // API_CONTRACT rises by one whenever what the UI and backend say to each other
 // changes. The two refuse to work together unless their numbers are equal.
 export const API_CONTRACT: number = 1;
-export const API_FINGERPRINT = "15b1100b1526d8b3837a73f1f83421d71406c81caa13f229257c5780c00dc64e";
+export const API_FINGERPRINT = "d6609e2d94fdaa0689b1ff95b061a8fdc5f54d9632f5ed60b4be503a1ab9c60a";

@@ -277,3 +277,7 @@ export const findRecordCollections = (body: unknown): RecordCollection[] => {
   walk(body, "", 0);
   return collections;
 };
+
+// How an API source expects to be asked for the next page. `offset` counts records,
+// `page` counts pages, `cursor` echoes a token the previous response carried.
+export type ApiPagingStyle = "offset" | "page" | "cursor";

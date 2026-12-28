@@ -1,11 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ImpersonationTicket } from "@wayfinder/domain";
 
-// The second cookie of ADR-059's layered session. It carries who is being viewed
-// as, and confers no authentication of its own — presented without a valid
-// session cookie it resolves as nobody.
-export const IMPERSONATION_COOKIE_NAME = "wf.impersonation";
-
 // `<base64url(payload)>.<base64url(hmac)>`. Deliberately the same shape as
 // Better Auth's own signed session cookie, so the two read alike when debugging,
 // but signed independently — a mistake here must never be able to cost an admin

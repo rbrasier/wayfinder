@@ -110,7 +110,7 @@ pnpm install --frozen-lockfile
 pnpm db:migrate
 # A production build, as CI runs it. `next dev` keeps every compiled route in
 # memory and is OOM-killed part-way through a full shard in this container.
-pnpm --filter @wayfinder/web build
+pnpm --filter @wayfinder/api --filter @wayfinder/web build   # `web start` runs both
 nohup pnpm --filter @wayfinder/web start >/tmp/web.log 2>&1 &
 # wait until http://localhost:3000 answers (307 redirect to /login is fine)
 ```

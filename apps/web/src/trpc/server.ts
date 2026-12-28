@@ -1,17 +1,13 @@
 import "server-only";
 import { createHydrationHelpers } from "@trpc/react-query/rsc";
 import { cache } from "react";
+import type { AppRouter } from "@wayfinder/api/trpc/router";
 import { createQueryClient } from "@/lib/query-client";
-import { appRouter, type AppRouter } from "@wayfinder/api/trpc/router";
-import { createCallerFactory } from "@wayfinder/api/trpc/trpc";
-import { createServerTrpcContext } from "@/lib/server-context";
+import { serverBackend } from "@/lib/server-backend";
 
 export const getQueryClient = cache(createQueryClient);
 
-const createCaller = createCallerFactory(appRouter);
-
 export const createServerHelpers = async () => {
-  const context = await createServerTrpcContext();
-  const caller = createCaller(context);
+  const { caller } = await serverBackend();
   return createHydrationHelpers<AppRouter>(caller, getQueryClient);
 };

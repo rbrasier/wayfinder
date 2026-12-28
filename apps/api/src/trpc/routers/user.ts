@@ -12,12 +12,25 @@ import {
   adminProcedure,
   anyPermissionProcedure,
   authenticatedProcedure,
+  publicProcedure,
   router,
   userAdminProcedure,
 } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
 
 export const userRouter = router({
+  // What the UI needs to decide which page a visitor may open, and null for one who
+  // is not signed in. Public because an expired session is an ordinary visit, not an
+  // error to record. Asked once by almost every page, so it reads nothing extra.
+  viewer: publicProcedure.query(({ ctx }) => {
+    if (!ctx.userId) return null;
+    return {
+      isAdmin: ctx.isAdmin,
+      isSimulated: ctx.impersonatorId !== null,
+      permissions: [...ctx.permissions],
+    };
+  }),
+
   me: authenticatedProcedure.query(async ({ ctx }) => {
     const result = await ctx.container.repos.users.findById(ctx.userId);
     const user = result.error ? null : result.data;

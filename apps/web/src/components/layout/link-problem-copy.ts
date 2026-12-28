@@ -22,6 +22,14 @@ export const linkProblemCopy = (problem: LinkProblem): LinkProblemCopy => {
       action: null,
     };
   }
+  if (problem.kind === "caller-refused") {
+    return {
+      title: "Backend refused the connection",
+      detail:
+        "Tell your administrator: UI_BACKEND_SECRET must be the same on the UI and the backend, and their clocks must agree.",
+      action: null,
+    };
+  }
   return {
     title: "Backend unavailable",
     detail: "Wayfinder can't reach its backend right now. Your saved work isn't affected.",

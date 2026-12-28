@@ -28,6 +28,8 @@ const linkProblemSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("browser-outdated") }),
   // The two servers disagree: only an operator can fix it.
   z.object({ kind: z.literal("contract-mismatch"), uiContract: z.number(), backendContract: z.number() }),
+  // The backend did not accept the UI's signature: their secrets, or clocks, differ.
+  z.object({ kind: z.literal("caller-refused") }),
   z.object({ kind: z.literal("backend-unavailable") }),
   z.object({ kind: z.literal("backend-timeout") }),
 ]);
@@ -37,6 +39,7 @@ export type LinkProblem = z.infer<typeof linkProblemSchema>;
 const STATUS: Readonly<Record<LinkProblem["kind"], number>> = {
   "browser-outdated": 409,
   "contract-mismatch": 409,
+  "caller-refused": 401,
   "backend-unavailable": 502,
   "backend-timeout": 504,
 };
@@ -44,6 +47,7 @@ const STATUS: Readonly<Record<LinkProblem["kind"], number>> = {
 const MESSAGE: Readonly<Record<LinkProblem["kind"], string>> = {
   "browser-outdated": "This page is out of date. Refresh to continue.",
   "contract-mismatch": "The UI and backend versions don't match.",
+  "caller-refused": "Unauthorized",
   "backend-unavailable": "Backend unavailable.",
   "backend-timeout": "Backend timed out.",
 };

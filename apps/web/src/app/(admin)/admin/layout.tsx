@@ -5,31 +5,29 @@ import { LoginNoticeGate } from "@/components/login-notice/login-notice-gate";
 import { SetupWizardMount } from "@/components/onboarding/setup-wizard-mount";
 import { SidebarProvider } from "@/components/sidebar-context";
 import { createServerHelpers } from "@/trpc/server";
-import { resolveServerPrincipal } from "@/lib/server-principal";
+import { resolveServerViewer } from "@/lib/server-viewer";
 import { canOpenAdminArea, hasAnyAdminArea } from "@wayfinder/domain";
-import { createServerTrpcContext } from "@/lib/server-context";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const { hasSessionCookie, principal } = await resolveServerPrincipal();
+  const { hasSessionCookie, viewer } = await resolveServerViewer();
 
   if (!hasSessionCookie) {
     redirect("/login");
   }
-  if (!principal) {
+  if (!viewer) {
     redirect("/login?expired=true");
   }
 
   // A simulated session is never an admin session, whoever is being simulated:
   // deriving this from the target's is_admin would make the rule conditional and
   // let an admin take admin actions from inside a simulation (ADR-059 §3a).
-  if (principal.impersonatorId) {
+  if (viewer.isSimulated) {
     redirect("/chats");
   }
 
   // Open to Global Admins and to anyone holding an admin area key (ADR-066).
   // Everyone else (including flow owners who followed a stale /admin link) is
   // sent to their own workspace. Each page then checks its own area.
-  const viewer = await createServerTrpcContext();
   if (!hasAnyAdminArea(viewer)) {
     redirect("/");
   }
@@ -56,7 +54,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             {children}
           </div>
           {/* First-run setup configures auth and deployment, so it is Global-only. */}
-          {principal.isAdmin && <SetupWizardMount />}
+          {viewer.isAdmin && <SetupWizardMount />}
           {/* No organisation or welcome prompts here, so no SignInPromptsProvider:
               the notice gate stands alone (ADR-061 §5). */}
           <LoginNoticeGate />

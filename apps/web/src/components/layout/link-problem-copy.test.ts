@@ -14,6 +14,13 @@ describe("linkProblemCopy", () => {
     expect(copy.action).toBeNull();
   });
 
+  it("tells an operator what to compare when the backend refuses the UI", () => {
+    const copy = linkProblemCopy({ kind: "caller-refused" });
+
+    expect(copy.detail).toContain("UI_BACKEND_SECRET");
+    expect(copy.action).toBeNull();
+  });
+
   it("names an unreachable and a silent backend the same way", () => {
     expect(linkProblemCopy({ kind: "backend-unavailable" }).title).toBe("Backend unavailable");
     expect(linkProblemCopy({ kind: "backend-timeout" }).title).toBe("Backend unavailable");
