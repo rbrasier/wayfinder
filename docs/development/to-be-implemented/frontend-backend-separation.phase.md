@@ -1,7 +1,7 @@
 # Phase — Frontend / Backend Separation
 
-- **Status**: Awaiting review (`/doc-review`). Planning only: neither the build nor
-  the merge is approved
+- **Status**: Stage 1 built and proved; **waiting for the stop/go decision**. Stages
+  2–5 and the merge are not approved
 - **Date**: 2026-12-28
 - **Target version**: 0.41.29 → **0.42.0** (MINOR), base branch `main`, release line
   `alpha-4`. If `main` has reached 0.42.0 first, take the next MINOR
@@ -61,7 +61,7 @@ the risk and point them at the existing code where it is:
   the pinned Next.js version.
 
 The first two are production code with unit tests, and stages 2 and 3 use them. The
-last two live under `load/` or a test folder and are deleted at stage 3.
+last two live in `apps/api/proof` and `apps/web/proof`, and are deleted at stage 3.
 
 **Prove, with the UI and backend as separate processes:**
 
@@ -87,6 +87,60 @@ the UI's types and for the ADR-072 fingerprint.
 > budget before stage 2. If any proof fails or the cost is too high, stop, and
 > either close #449 or reconsider the single-app, two-role alternative in ADR-071.
 > No later stage starts without an explicit "go".
+
+### Results (2026-12-28, on 0.41.29)
+
+All 15 checks in `apps/api/proof/run.mjs` pass, running the existing route files,
+unmodified, in a separate process behind the forwarder.
+
+| To prove | Result |
+| --- | --- |
+| 1. Streaming | A chat turn streams through the UI with the same timing as direct. Streams survive 65 silent seconds and run past 5 minutes. An answer that takes 65 seconds to start arrives |
+| 2. Uploads | 25 MB arrives byte-identical; a real document upload is stored |
+| 3. Closed tabs | Event subscriptions end; a started turn still finishes and is saved |
+| 4. Sign-in | Password and certificate sign-in work and return to the public address. Forged certificate headers are refused from both directions |
+| 5. Malformed requests | 20 across both processes; the backend never exits |
+
+As a control, Next's own `rewrites()` proxy failed a 40-second answer at 30.04
+seconds, which confirms why it is not used.
+
+| Median, one machine | Today | Direct to backend | Through the UI |
+| --- | --- | --- | --- |
+| One tRPC call | 2.8 ms | 1.4–1.6 ms | 3.1–3.4 ms |
+| First streamed byte | not measured | 0.7 ms | 2.0–2.2 ms |
+| 25 MB upload | not measured | 72–76 ms | 91–124 ms |
+
+Pages take 13–35 ms today. The forwarder adds about 2 ms per call here, plus the
+real network distance between the tiers in split mode, once for each call a page
+makes in sequence.
+
+**Memory is not settled.** Today's process uses about 640 MB after serving pages. The
+proof's two processes used 235–262 MB and 177–198 MB, but its UI serves no pages. A
+cautious planning figure for the combined container is today's plus 260 MB, about
+900 MB. Stage 4 measures it.
+
+**Contract fingerprint works.** A compiler-based prototype expanded all 296 procedures
+in under 5 seconds. It ignored an added comment and changed when a field was added to
+`Flow`, a nested domain type.
+
+**What this did not prove**
+
+- Entra, SAML and OIDC sign-in were not run. They need an identity provider; the
+  existing browser specs cover them from stage 4.
+- The caller check was a fixed test secret, not the signed token of stage 2.
+- The AI provider was the scripted stand-in, slowed to 100 ms a step.
+- Both processes ran on one machine, with no load balancer between them.
+
+**Work this added to later stages**
+
+- Stage 2: decide what the forwarder answers to methods Next cannot represent. `TRACE`
+  gives 500 today.
+- Stage 2: invalid percent-encoding in a path is refused by Express before the route
+  runs. Its error handler must answer 400, not the 500 the current `apps/api` one gives.
+- Stage 3: the router's type declarations generate, but 13 exported helpers (the
+  container and the procedure builders) need explicit types first.
+- Stage 3: `pdf-parse` resolves in `apps/web` only when started through `pnpm`. The
+  combined launcher must keep that, or the backend must be a bundle, as `apps/api` is.
 
 ---
 
