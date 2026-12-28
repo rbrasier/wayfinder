@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { domainError, err, ok, type McpOAuthSettings, type Result } from "@wayfinder/domain";
+import { domainError, err, ok, type OAuthClientSettings, type Result } from "@wayfinder/domain";
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -32,7 +32,7 @@ interface TokenResponseBody {
 // RFC 6749 §2.3.1: the client ID and secret are form-encoded before Basic encoding.
 const formEncode = (value: string): string => new URLSearchParams([["", value]]).toString().slice(1);
 
-const fingerprintOf = (settings: McpOAuthSettings, clientSecret: string): string =>
+const fingerprintOf = (settings: OAuthClientSettings, clientSecret: string): string =>
   createHash("sha256").update(JSON.stringify([settings, clientSecret])).digest("hex");
 
 const hostOf = (tokenUrl: string): string => {
@@ -72,7 +72,7 @@ export class OAuthClientCredentialsTokenSource {
 
   async accessToken(
     serverId: string,
-    settings: McpOAuthSettings,
+    settings: OAuthClientSettings,
     clientSecret: string,
   ): Promise<Result<string>> {
     const fingerprint = fingerprintOf(settings, clientSecret);
@@ -96,7 +96,7 @@ export class OAuthClientCredentialsTokenSource {
   }
 
   private async requestToken(
-    settings: McpOAuthSettings,
+    settings: OAuthClientSettings,
     clientSecret: string,
   ): Promise<Result<CachedToken>> {
     const failure = (reason: string) =>

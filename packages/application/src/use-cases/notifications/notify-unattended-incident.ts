@@ -12,18 +12,34 @@ import {
 } from "@wayfinder/domain";
 import type { NotificationConfig } from "./notify-on-session-complete";
 import type { EmailContent } from "./templates";
-import { buildAwaitingPersonEmail, buildRunFailedEmail, buildWatchPausedEmail } from "./unattended-templates";
+import {
+  buildAgentNeedsPersonEmail,
+  buildAwaitingPersonEmail,
+  buildRunFailedEmail,
+  buildWatchPausedEmail,
+} from "./unattended-templates";
 
 export type UnattendedIncident =
   | { kind: "run_failed"; session: Session; stepName: string; reason: string; incidentId: string }
   | { kind: "awaiting_person"; session: Session; stepName: string; nodeId: string }
+  // The agent doing a step asked a question, or could not give a usable result
+  // (ADR-071 §6). The only alert that may go to someone other than the run owner.
+  | {
+      kind: "agent_task_needs_person";
+      need: "reply" | "result";
+      session: Session;
+      stepName: string;
+      agentName: string;
+      recipientUserId: string;
+      incidentId: string;
+    }
   | {
       kind: "watch_paused";
       watch: { id: string; name: string; runAsUserId: string; pauseIncidentId: string };
       reason: string;
     };
 
-// Narrow view injected into the driver and the poller.
+// Narrow view injected into the driver, the poller and the agent-task worker.
 export interface IUnattendedIncidentNotifier {
   execute(incident: UnattendedIncident): Promise<Result<NotificationLog | null>>;
 }
@@ -38,7 +54,7 @@ interface Delivery {
 }
 
 // Tells the run owner when an unattended run fails, waits on a person, or its
-// watch pauses (ADR-065 §6). Best-effort like every notifier: a transport
+// watch pauses (ADR-065 §6), and the person an agent is waiting for (ADR-071 §6). Best-effort like every notifier: a transport
 // failure marks the outbox row failed and is never surfaced as an error.
 export class NotifyUnattendedIncident implements IUnattendedIncidentNotifier {
   constructor(
@@ -69,6 +85,21 @@ export class NotifyUnattendedIncident implements IUnattendedIncidentNotifier {
     }
 
     const sessionUrl = `${this.config.baseUrl}/chats/${incident.session.id}`;
+    if (incident.kind === "agent_task_needs_person") {
+      return {
+        recipientUserId: incident.recipientUserId,
+        trigger: "agent_task_needs_person",
+        resourceType: "session",
+        resourceId: incident.incidentId,
+        email: buildAgentNeedsPersonEmail({
+          runName: incident.session.title ?? "Untitled run",
+          stepName: incident.stepName,
+          agentName: incident.agentName,
+          need: incident.need,
+          sessionUrl,
+        }),
+      };
+    }
     const runName = incident.session.title ?? "Unattended run";
     if (incident.kind === "run_failed") {
       return {

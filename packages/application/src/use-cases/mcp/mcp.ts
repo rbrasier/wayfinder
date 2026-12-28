@@ -1,12 +1,12 @@
 import {
   domainError,
   err,
+  isHttpUrl,
   isValidMcpCallTimeout,
   MAX_MCP_CALL_TIMEOUT_MS,
   MIN_MCP_CALL_TIMEOUT_MS,
   ok,
-  validateMcpCustomHeaders,
-  validateMcpOAuthSettings,
+  RESERVED_MCP_HEADER_NAMES,
   validateMcpToolSettings,
 } from "@wayfinder/domain";
 import type {
@@ -18,10 +18,7 @@ import type {
   IMcpToolRepository,
   ListMcpServersInput,
   McpDataClassification,
-  McpOAuthInput,
-  McpOAuthSettings,
   McpServer,
-  McpServerSecretsPatch,
   McpServerWithTools,
   McpTool,
   McpToolRef,
@@ -29,84 +26,12 @@ import type {
   McpTransport,
   Result,
 } from "@wayfinder/domain";
+import { buildSignInPatch, hasSecretChanges, type SignInInput } from "../../services/connection-sign-in";
 
 const timeoutError = domainError(
   "VALIDATION_FAILED",
   `The call timeout must be between ${MIN_MCP_CALL_TIMEOUT_MS / 1000} and ${MAX_MCP_CALL_TIMEOUT_MS / 1000} seconds.`,
 );
-
-// Secrets travel on the request as write-only inputs: `undefined` leaves them
-// unchanged, `null` (or a blank token) clears them. OAuth settings travel with
-// their client secret; a blank secret keeps the stored one.
-interface McpServerSecretsInput {
-  bearerToken?: string | null;
-  customHeaders?: Record<string, string> | null;
-  oauth?: McpOAuthInput | null;
-}
-
-interface CurrentSignIn {
-  hasCredential: boolean;
-  hasOAuth: boolean;
-}
-
-interface SignInPatch {
-  secrets: McpServerSecretsPatch;
-  // Undefined leaves the server's OAuth settings as they are; null removes them.
-  oauth: McpOAuthSettings | null | undefined;
-}
-
-interface SignInChoice {
-  bearerToken: string | null | undefined;
-  oauth: McpOAuthSettings | null | undefined;
-  oauthClientSecret: string | null | undefined;
-}
-
-const normaliseToken = (token: string | null | undefined): string | null | undefined => {
-  if (token === undefined) return undefined;
-  const trimmed = token?.trim() ?? "";
-  return trimmed.length > 0 ? trimmed : null;
-};
-
-// A server signs in exactly one way (issue #361). Switching to OAuth clears the
-// bearer token; setting a token, or removing OAuth, clears OAuth and its secret.
-const resolveSignIn = (
-  input: McpServerSecretsInput,
-  current: CurrentSignIn,
-): Result<SignInChoice> => {
-  const bearerToken = normaliseToken(input.bearerToken);
-  if (input.oauth && typeof bearerToken === "string") {
-    return err(domainError("VALIDATION_FAILED", "Use either a bearer token or OAuth client credentials, not both."));
-  }
-  if (input.oauth) {
-    const validated = validateMcpOAuthSettings(input.oauth, current.hasOAuth);
-    if (validated.error) return err(validated.error);
-    return ok({ bearerToken: null, oauth: validated.data.settings, oauthClientSecret: validated.data.clientSecret });
-  }
-  const dropsOAuth = input.oauth === null || (typeof bearerToken === "string" && current.hasOAuth);
-  return ok(
-    dropsOAuth
-      ? { bearerToken, oauth: null, oauthClientSecret: null }
-      : { bearerToken, oauth: undefined, oauthClientSecret: undefined },
-  );
-};
-
-// Validates the secrets as they will stand after the write — an Authorization
-// header is refused only while a bearer token or OAuth will also be set.
-const buildSignInPatch = (input: McpServerSecretsInput, current: CurrentSignIn): Result<SignInPatch> => {
-  const signIn = resolveSignIn(input, current);
-  if (signIn.error) return err(signIn.error);
-  const { bearerToken, oauth, oauthClientSecret } = signIn.data;
-  const willHaveToken = bearerToken === undefined ? current.hasCredential : bearerToken !== null;
-  const willUseOAuth = oauth === undefined ? current.hasOAuth : oauth !== null;
-  const secrets = { bearerToken, oauthClientSecret, headers: input.customHeaders };
-  if (!input.customHeaders) return ok({ secrets, oauth });
-  const headers = validateMcpCustomHeaders(input.customHeaders, willHaveToken || willUseOAuth);
-  if (headers.error) return err(headers.error);
-  return ok({ secrets: { ...secrets, headers: headers.data }, oauth });
-};
-
-const hasSecretChanges = (patch: McpServerSecretsPatch): boolean =>
-  patch.bearerToken !== undefined || patch.headers !== undefined || patch.oauthClientSecret !== undefined;
 
 const reload = async (servers: IMcpServerRepository, id: string): Promise<Result<McpServer>> => {
   const found = await servers.findById(id);
@@ -130,7 +55,7 @@ export class RegisterMcpServer {
       verbatimOnly?: boolean;
       callTimeoutMs?: number;
       createdByUserId?: string | null;
-    } & McpServerSecretsInput,
+    } & SignInInput,
   ): Promise<Result<McpServer>> {
     const label = input.label.trim();
     const url = input.url.trim();
@@ -143,7 +68,7 @@ export class RegisterMcpServer {
     if (input.callTimeoutMs !== undefined && !isValidMcpCallTimeout(input.callTimeoutMs)) {
       return err(timeoutError);
     }
-    const signIn = buildSignInPatch(input, { hasCredential: false, hasOAuth: false });
+    const signIn = buildSignInPatch(input, { hasCredential: false, hasOAuth: false }, RESERVED_MCP_HEADER_NAMES);
     if (signIn.error) return err(signIn.error);
 
     const created = await this.servers.create({
@@ -178,7 +103,7 @@ export class UpdateMcpServer {
       dataClassification?: McpDataClassification;
       verbatimOnly?: boolean;
       callTimeoutMs?: number;
-    } & McpServerSecretsInput,
+    } & SignInInput,
   ): Promise<Result<McpServer>> {
     if (input.url !== undefined && !isHttpUrl(input.url.trim())) {
       return err(domainError("VALIDATION_FAILED", "Server URL must be a valid http(s) URL."));
@@ -192,7 +117,7 @@ export class UpdateMcpServer {
     const signIn = buildSignInPatch(input, {
       hasCredential: current.data.hasCredential,
       hasOAuth: current.data.oauth !== null,
-    });
+    }, RESERVED_MCP_HEADER_NAMES);
     if (signIn.error) return err(signIn.error);
 
     const updated = await this.servers.update(input.id, {
@@ -351,14 +276,5 @@ export class ResolveStepTools {
     }
 
     return ok({ refs: keptRefs, servers: [...usedServers.values()] });
-  }
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
   }
 }

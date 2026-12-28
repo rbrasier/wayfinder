@@ -188,6 +188,9 @@ export class DrizzleSessionMessageRepository implements ISessionMessageRepositor
             items.push({
               key: (raw as { key: string }).key,
               value: (raw as { value: string }).value,
+              ...(typeof (raw as { suppliedByAgent?: unknown }).suppliedByAgent === "string"
+                ? { suppliedByAgent: (raw as { suppliedByAgent: string }).suppliedByAgent }
+                : {}),
             });
           }
         }

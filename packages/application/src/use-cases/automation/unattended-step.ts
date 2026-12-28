@@ -28,6 +28,8 @@ export interface UnattendedStepRunners {
   // Raises an approval step's request with no operator to confirm the approver;
   // `approverAssigned: false` means a person must pick one.
   requestApproval: (session: Session, node: FlowNode) => Promise<Result<{ approverAssigned: boolean }>>;
+  // Records that the run has moved past a step its agent finished (ADR-071 §8).
+  markAgentTaskConsumed: (agentTaskId: string) => Promise<void>;
   // Readies a conversational step for the person who takes it over (the AI's
   // opening message). Lives in the app, where the chat machinery is.
   prepareConversationalStep?: (session: Session, node: FlowNode) => Promise<void>;
@@ -45,7 +47,8 @@ export interface StepContext {
 
 export type StepOutcome =
   // The step finished; the driver follows its outgoing edge.
-  | { kind: "done" }
+  // `agentTaskId` is set when a registered agent did it.
+  | { kind: "done"; agentTaskId?: string }
   // The step moved the session on itself (a synchronous auto/MCP completion).
   | { kind: "moved" }
   // Parked: a reviewer, a callback, a schedule or a person.
@@ -73,7 +76,9 @@ export const runUnattendedStep = async (
     case "ai_task": {
       const result = await runners.runAiTask({ session, flow, node, messages });
       if (result.error) return failed(result.error);
-      return result.data.outcome === "accepted" ? { kind: "done" } : { kind: "waiting", needsPerson: false };
+      if (result.data.outcome === "accepted") return { kind: "done" };
+      if (result.data.outcome === "agent_finished") return { kind: "done", agentTaskId: result.data.agentTaskId };
+      return { kind: "waiting", needsPerson: false };
     }
     case "email": {
       const result = await runners.runEmail({ session, flow, nodes, node });

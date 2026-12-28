@@ -149,6 +149,12 @@ export type AiTaskReviewer =
 // same `outputType`/`structuredFields` slot a structured conversational step
 // uses, so `nodeFieldSet`, the record card and approver edits read an AI task's
 // result without knowing it came from one.
+// Who does an AI task (ADR-071 §1). `agentId` is null only after an import that
+// could not match the agent.
+export type AiTaskPerformer =
+  | { kind: "wayfinder" }
+  | { kind: "agent"; agentId: string | null; timeLimitMinutes: number };
+
 export interface AiTaskNodeConfig {
   instruction: string;
   // The values handed to the model, resolved like an auto node's request fields
@@ -167,6 +173,8 @@ export interface AiTaskNodeConfig {
   // prompt, and MCP tools whose results are gathered before the call.
   skillRefs?: string[];
   allowedMcpToolRefs?: McpToolRef[];
+  // Read through `aiTaskPerformerOf`, never directly.
+  performer?: AiTaskPerformer;
 }
 
 export type EmailRecipient =

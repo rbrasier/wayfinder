@@ -1,6 +1,20 @@
 import type { FieldValueSnapshot } from "./lookup-source";
+import type { AgentClassification } from "./remote-agent";
 import type { TemplateFieldType } from "./template-field";
 import type { ToolRecordCitation } from "./tool-citation";
+
+// Who gave a value on an AI task an agent was asked to do (ADR-071 §7). The class
+// is the one the agent had at the time.
+export type StepOutputSupplier =
+  | {
+      kind: "agent";
+      // Null once the agent has been deleted.
+      agentId: string | null;
+      agentName: string;
+      classification: AgentClassification;
+      taskId: string | null;
+    }
+  | { kind: "person"; userId: string };
 
 export interface StepOutputField {
   key: string;
@@ -25,7 +39,13 @@ export interface StepOutputField {
   // The source records behind a value captured from an MCP tool result
   // (ADR-062 §6). Additive on the existing jsonb, so no migration.
   citations?: ToolRecordCitation[];
+  // Absent for a value Wayfinder's own AI or a conversation produced.
+  suppliedBy?: StepOutputSupplier;
 }
+
+// The agent behind a value, when one gave it.
+export const supplyingAgentOf = (field: StepOutputField): string | undefined =>
+  field.suppliedBy?.kind === "agent" ? field.suppliedBy.agentName : undefined;
 
 export interface SessionStepOutput {
   id: string;

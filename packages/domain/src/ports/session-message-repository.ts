@@ -1,4 +1,4 @@
-import type { AiTurnPayload, DocumentStatus, SessionDocument, SessionMessage, NewSessionMessage } from "../entities/session-message";
+import type { AiTurnPayload, DocumentStatus, GatheredContextItem, SessionDocument, SessionMessage, NewSessionMessage } from "../entities/session-message";
 import type { Result } from "../result";
 
 // Pre-aggregated inputs for the session-list view, computed SQL-side across many
@@ -10,14 +10,6 @@ export interface SessionListSummary {
   lastAssistantContent: string | null;
   // Highest confidence recorded on any assistant message, keyed by step node id.
   bestConfidenceByStep: Record<string, number>;
-}
-
-// A key/value item accumulated from assistant messages'
-// `aiPayload.contextGathered`. Callers render them into the "gathered
-// context" system-prompt block that carries prior-turn facts forward.
-export interface GatheredContextItem {
-  readonly key: string;
-  readonly value: string;
 }
 
 export interface ISessionMessageRepository {

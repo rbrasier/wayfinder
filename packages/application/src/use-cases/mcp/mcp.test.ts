@@ -7,8 +7,8 @@ import type {
   IMcpToolRepository,
   ListMcpServersInput,
   McpServer,
-  McpServerSecrets,
-  McpServerSecretsPatch,
+  ConnectionSecrets,
+  ConnectionSecretsPatch,
   McpServerStatus,
   McpServerUpdate,
   McpTool,
@@ -104,17 +104,17 @@ class InMemoryMcpServerRepository implements IMcpServerRepository {
 // Mirrors the adapter: secrets live apart from the server row, and the row only
 // reports whether they exist.
 class InMemorySecretStore implements IMcpServerSecretStore {
-  secrets = new Map<string, McpServerSecrets>();
+  secrets = new Map<string, ConnectionSecrets>();
 
   constructor(private readonly servers: InMemoryMcpServerRepository) {}
 
-  async get(serverId: string): Promise<Result<McpServerSecrets>> {
+  async get(serverId: string): Promise<Result<ConnectionSecrets>> {
     return ok(this.secrets.get(serverId) ?? { bearerToken: null, headers: {}, oauthClientSecret: null });
   }
 
-  async set(serverId: string, patch: McpServerSecretsPatch): Promise<Result<void>> {
+  async set(serverId: string, patch: ConnectionSecretsPatch): Promise<Result<void>> {
     const current = this.secrets.get(serverId) ?? { bearerToken: null, headers: {}, oauthClientSecret: null };
-    const next: McpServerSecrets = {
+    const next: ConnectionSecrets = {
       bearerToken: patch.bearerToken === undefined ? current.bearerToken : patch.bearerToken,
       headers: patch.headers === undefined ? current.headers : (patch.headers ?? {}),
       oauthClientSecret:

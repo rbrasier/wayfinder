@@ -22,6 +22,7 @@ import {
   session,
 } from "../approvals/__fixtures__/approval-doubles";
 import { ConfirmAndSend } from "../approvals/confirm-and-send";
+import type { StartAgentTaskInput } from "../agent-task/start-agent-task";
 import { RunAiTaskNode } from "./run-ai-task-node";
 
 const usage: TokenUsage = {
@@ -106,8 +107,15 @@ const build = (
   const approvals = new InMemoryApprovals();
   const requestedNotifier = new RecordingRequestedNotifier();
   const confirmAndSend = new ConfirmAndSend(approvals, new RecordingAuditLogger(), requestedNotifier);
-  const useCase = new RunAiTaskNode(model, messages, stepOutputs, approvals, confirmAndSend, resolver);
-  return { useCase, model, messages, stepOutputs, approvals, requestedNotifier };
+  const handedToAgent: StartAgentTaskInput[] = [];
+  const startAgentTask = {
+    execute: async (input: StartAgentTaskInput) => {
+      handedToAgent.push(input);
+      return ok({ outcome: "waiting_on_agent" as const, agentTaskId: "task-1" });
+    },
+  };
+  const useCase = new RunAiTaskNode(model, messages, stepOutputs, approvals, confirmAndSend, resolver, startAgentTask);
+  return { useCase, handedToAgent, model, messages, stepOutputs, approvals, requestedNotifier };
 };
 
 const runSession = session({ id: "session-1", userId: "run-owner-1", currentNodeId: "node-ai" });
@@ -133,6 +141,23 @@ describe("RunAiTaskNode", () => {
     expect(stepOutputs.rows[0]!.messageId).toBe(messages.rows[0]!.id);
     expect(messages.rows[0]).toMatchObject({ role: "assistant", stepNodeId: "node-ai", confidence: 92 });
     expect(approvals.rows.size).toBe(0);
+  });
+
+  it("gives the task to the chosen agent without asking Wayfinder's model", async () => {
+    const { useCase, model, messages, handedToAgent } = build(ok({ values: {}, confidence: 0, rationale: "" }));
+    const performer = { kind: "agent" as const, agentId: "agent-1", timeLimitMinutes: 60 };
+
+    const result = await useCase.execute({
+      session: runSession,
+      flow,
+      node: aiTaskNode(aiTaskConfig({ performer, inputMode: "selected" })),
+      messages: [],
+    });
+
+    expect(result.data).toEqual({ outcome: "waiting_on_agent", agentTaskId: "task-1" });
+    expect(handedToAgent[0]).toMatchObject({ performer, config: { instruction: aiTaskConfig().instruction } });
+    expect(model.calls).toHaveLength(0);
+    expect(messages.rows).toHaveLength(0);
   });
 
   it("hands the model the instruction and the resolved input values", async () => {

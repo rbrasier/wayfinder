@@ -1,7 +1,7 @@
 import {
   flowEdgesFromSnapshot,
   ok,
-  type AiTurnPayload,
+  type ScoredTurnPayload,
   type FlowEdge,
   type IFlowEdgeRepository,
   type IFlowVersionRepository,
@@ -20,7 +20,7 @@ export interface RunTurnInput {
   flowId: string;
   userMessage: string;
   assistantMessage: string;
-  aiPayload: AiTurnPayload;
+  aiPayload: ScoredTurnPayload;
   branchChoice: string | null;
   advanceThreshold?: number;
 }
@@ -41,7 +41,7 @@ export interface PersistAssistantTurnInput {
   session: Session;
   flowId: string;
   assistantMessage: string;
-  aiPayload: AiTurnPayload;
+  aiPayload: ScoredTurnPayload;
   branchChoice: string | null;
   advanceThreshold?: number;
   // When set, a completed step (confidence >= confirmationThreshold) is held

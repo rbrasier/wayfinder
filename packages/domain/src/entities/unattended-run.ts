@@ -15,7 +15,7 @@ export interface DeriveRunStatusInput {
   sessionStatus: SessionStatus;
   runError: SessionRunError | null | undefined;
   currentNodeType: FlowNodeType | null;
-  // An AI task whose result is with a reviewer.
+  // An AI task whose result is with a reviewer, or whose agent needs a person.
   hasPendingReview: boolean;
 }
 

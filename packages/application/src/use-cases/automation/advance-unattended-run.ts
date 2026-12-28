@@ -124,6 +124,7 @@ export class AdvanceUnattendedRun {
       const targets = graph.data.edges.filter((edge) => edge.fromNodeId === node.id).map((edge) => edge.toNodeId);
       const advanced = await this.advanceFrom(session, node, targets);
       if (advanced.error) return advanced;
+      if (outcome.agentTaskId) await this.dependencies.steps.markAgentTaskConsumed(outcome.agentTaskId);
       if (advanced.data === "completed") return ok({ status: "completed" });
       if (advanced.data === "parked") return ok({ status: "waiting", nodeId: node.id });
     }

@@ -1,7 +1,7 @@
 import { resolveChangeRequests, type EvaluateStepReadinessOutput } from "@wayfinder/application";
 import { nodeFieldSet } from "@wayfinder/domain";
 import type {
-  AiTurnPayload,
+  ScoredTurnPayload,
   BranchDescriptor,
   ConversationalNodeConfig,
   Flow,
@@ -180,7 +180,7 @@ export async function executeTurn(input: ExecuteTurnInput): Promise<void> {
   });
   const turnResult = streamResult.object;
 
-  const aiPayload: AiTurnPayload = {
+  const aiPayload: ScoredTurnPayload = {
     response: turnResult.response,
     rationale: turnResult.rationale,
     stepCompleteConfidence: turnResult.stepCompleteConfidence,

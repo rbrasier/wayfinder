@@ -1,7 +1,7 @@
 import {
   numberCitations,
   resolveCitedSources,
-  type AiTurnPayload,
+  type ScoredTurnPayload,
   type CitedSource,
   type ConversationalNodeConfig,
   type Flow,
@@ -302,7 +302,7 @@ async function persistToolCallAudit(
 ): Promise<void> {
   const names = [...new Set(toolCalls.map((call) => call.toolName))];
   const content = `Consulted ${toolCalls.length} tool call${toolCalls.length === 1 ? "" : "s"} (${names.join(", ")}).`;
-  const aiPayload: AiTurnPayload = {
+  const aiPayload: ScoredTurnPayload = {
     response: summary,
     rationale: "MCP tool pre-pass (ADR-062).",
     stepCompleteConfidence: 0,

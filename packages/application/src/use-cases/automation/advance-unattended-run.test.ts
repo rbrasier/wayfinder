@@ -121,6 +121,9 @@ const build = (
       calls.push(`approval:${current.id}`);
       return ok({ approverAssigned: true });
     },
+    markAgentTaskConsumed: async (agentTaskId) => {
+      calls.push(`consumed:${agentTaskId}`);
+    },
     prepareConversationalStep: async (_session, current) => {
       calls.push(`prepare:${current.id}`);
     },
@@ -185,6 +188,59 @@ describe("AdvanceUnattendedRun", () => {
     expect(harness.incidents).toEqual([
       expect.objectContaining({ kind: "awaiting_person", nodeId: "talk", stepName: "Confirm details" }),
     ]);
+  });
+
+  it("waits quietly while a registered agent has the task", async () => {
+    const harness = build(
+      { nodes: [node("ai", "ai_task"), node("mail", "email")], edges: [edge("ai", "mail")] },
+      runSession(),
+      { runAiTask: async () => ok({ outcome: "waiting_on_agent", agentTaskId: "task-1" }) },
+    );
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(result.data).toEqual({ status: "waiting", nodeId: "ai" });
+    expect(harness.calls).toEqual([]);
+    expect(harness.incidents).toEqual([]);
+  });
+
+  it("follows the edge once the agent has finished, and only then records that it has moved past", async () => {
+    let nodeWhenConsumed: string | null | undefined;
+    const harness = build(
+      { nodes: [node("ai", "ai_task"), node("talk", "conversational")], edges: [edge("ai", "talk")] },
+      runSession(),
+      {
+        runAiTask: async () => ok({ outcome: "agent_finished", agentTaskId: "task-1" }),
+        markAgentTaskConsumed: async () => {
+          nodeWhenConsumed = harness.sessions.rows.get("session-1")!.currentNodeId;
+        },
+      },
+    );
+
+    await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(nodeWhenConsumed).toBe("talk");
+  });
+
+  it("parks at a fork after an agent finishes, and does not ask for the same result again", async () => {
+    const consumed: string[] = [];
+    const harness = build(
+      {
+        nodes: [node("ai", "ai_task"), node("a", "conversational"), node("b", "conversational")],
+        edges: [edge("ai", "a"), edge("ai", "b")],
+      },
+      runSession(),
+      {
+        runAiTask: async () => ok({ outcome: "agent_finished", agentTaskId: "task-1" }),
+        markAgentTaskConsumed: async (id) => void consumed.push(id),
+      },
+    );
+
+    await harness.useCase.execute({ sessionId: "session-1" });
+    await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(harness.sessions.rows.get("session-1")!.awaitingConfirmationNodeId).toBe("ai");
+    expect(consumed).toEqual(["task-1"]);
   });
 
   it("does not alert anyone when a manual session reaches a conversational step", async () => {

@@ -13,7 +13,7 @@ import {
   type McpCallOptions,
   type McpResourceLink,
   type McpServer,
-  type McpServerSecrets,
+  type ConnectionSecrets,
   type McpSourceStatus,
   type McpTool,
   type McpToolCallOutput,
@@ -192,7 +192,7 @@ export class McpSdkClient implements IMcpClient {
   // place of a stored one (issue #361).
   private async connectionSecrets(
     server: McpServer,
-    secrets: McpServerSecrets,
+    secrets: ConnectionSecrets,
   ): Promise<Result<{ bearerToken: string | null; headers: Record<string, string> }>> {
     if (!server.oauth) return ok(secrets);
     if (!secrets.oauthClientSecret) {

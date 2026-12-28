@@ -67,11 +67,21 @@ export interface DocumentGenerationConfidence {
   criteriaAlignmentRationale: string;
 }
 
+export interface GatheredContextItem {
+  readonly key: string;
+  readonly value: string;
+  // Set when a registered agent gave the value, so prompts can label it as data
+  // from outside (ADR-071 §5).
+  readonly suppliedByAgent?: string;
+}
+
 export interface AiTurnPayload {
   response: string;
   rationale: string;
-  stepCompleteConfidence: number;
-  contextGathered: { key: string; value: string }[];
+  // Null when nothing scored the step: a registered agent, or a person, gave the
+  // result (ADR-071 §8).
+  stepCompleteConfidence: number | null;
+  contextGathered: GatheredContextItem[];
   documentGenerationConfidence?: DocumentGenerationConfidence | null;
   // Audit trail for the conversational tool-loop pre-pass (ADR-032): the tool
   // calls whose results shaped this step. Absent on turns that called no tools.
@@ -88,6 +98,9 @@ export interface AiTurnPayload {
   missingInformation?: string[];
   retrievedChunkCount?: number;
 }
+
+// A turn the model took, which always scores the step.
+export type ScoredTurnPayload = AiTurnPayload & { stepCompleteConfidence: number };
 
 export type DocumentStatus = "pending" | "complete" | "failed";
 

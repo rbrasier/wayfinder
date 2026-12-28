@@ -164,3 +164,35 @@ describe("NotifyUnattendedIncident", () => {
     expect(outbox.rows[0]!.status).toBe("pending");
   });
 });
+
+describe("NotifyUnattendedIncident — an agent waiting for a person", () => {
+  const incident = {
+    kind: "agent_task_needs_person" as const,
+    session: runSession,
+    stepName: "Score fraud risk",
+    agentName: "Fraud check",
+    recipientUserId: "owner-1",
+  };
+
+  it("emails the person once per question", async () => {
+    const { notifier, sender, outbox } = build();
+
+    await notifier.execute({ ...incident, need: "reply", incidentId: "task-1:reply:2" });
+    await notifier.execute({ ...incident, need: "reply", incidentId: "task-1:reply:2" });
+    await notifier.execute({ ...incident, need: "reply", incidentId: "task-1:reply:4" });
+
+    expect(sender.sent).toHaveLength(2);
+    expect(sender.sent[0]!.subject).toBe("Fraud check has a question about 'Score fraud risk'");
+    expect(sender.sent[0]!.text).toContain("https://wayfinder.test/chats/session-1");
+    expect(outbox.rows[0]!.trigger).toBe("agent_task_needs_person");
+  });
+
+  it("tells the reviewer what they can do when the agent could not finish", async () => {
+    const { notifier, sender } = build();
+
+    await notifier.execute({ ...incident, need: "result", incidentId: "task-1:result:1" });
+
+    expect(sender.sent[0]!.subject).toBe("'Score fraud risk' needs you to enter its result");
+    expect(sender.sent[0]!.text).toContain("enter the result yourself, ask the agent to try again, or stop the run");
+  });
+});

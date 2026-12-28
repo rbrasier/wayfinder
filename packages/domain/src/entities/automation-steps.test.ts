@@ -3,6 +3,7 @@ import {
   DEFAULT_AI_TASK_CONFIDENCE_THRESHOLD,
   aiTaskConfidenceThresholdOf,
   aiTaskInputModeOf,
+  aiTaskPerformerOf,
   isEmailAddressAllowed,
   meetsConfidenceThreshold,
   renderMessageTemplate,
@@ -89,6 +90,38 @@ describe("validateAiTaskNodeConfig", () => {
     expect(validateAiTaskNodeConfig(aiTaskConfig({ confidenceThreshold: 101 }))).toEqual([
       { field: "threshold", message: "The confidence threshold must be between 0 and 100." },
     ]);
+  });
+
+  describe("done by an agent", () => {
+    const agentConfig = (overrides: Partial<AiTaskNodeConfig> = {}): AiTaskNodeConfig =>
+      aiTaskConfig({
+        inputMode: "selected",
+        performer: { kind: "agent", agentId: "agent-1", timeLimitMinutes: 60 },
+        ...overrides,
+      });
+
+    it("treats a config with no performer as done by Wayfinder's AI", () => {
+      expect(aiTaskPerformerOf(aiTaskConfig())).toEqual({ kind: "wayfinder" });
+    });
+
+    it("accepts a complete config and ignores the threshold", () => {
+      expect(validateAiTaskNodeConfig(agentConfig({ confidenceThreshold: 500 }))).toEqual([]);
+    });
+
+    it("requires an agent and a time limit of 1 minute to 7 days", () => {
+      const performer = { kind: "agent" as const, agentId: null, timeLimitMinutes: 10_081 };
+
+      expect(validateAiTaskNodeConfig(agentConfig({ performer })).map((problem) => problem.field)).toEqual([
+        "performer",
+        "performer",
+      ]);
+    });
+
+    it("refuses to hand an agent everything the run knows", () => {
+      expect(validateAiTaskNodeConfig(agentConfig({ inputMode: "all" })).map((problem) => problem.field)).toEqual([
+        "inputs",
+      ]);
+    });
   });
 
   it("requires a named reviewer to have a user", () => {

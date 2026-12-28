@@ -29,6 +29,7 @@ export * from "./hr/index";
 export * from "./rate-limit/index";
 export * from "./skills/index";
 export * from "./mcp/index";
+export * from "./a2a/index";
 export * from "./automation/index";
 export * from "./http/index";
 export * from "./factory";
