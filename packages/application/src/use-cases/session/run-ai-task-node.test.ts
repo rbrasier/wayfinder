@@ -218,6 +218,31 @@ describe("RunAiTaskNode", () => {
     expect(prompt).not.toContain("Officer notes");
   });
 
+  it("hands the model a picked trigger input's value, not a blank", async () => {
+    const { useCase, model } = build(ok({ values: { summary: "x" }, confidence: 90, rationale: "" }));
+    const watchRun = session({
+      id: "session-1",
+      userId: "run-owner-1",
+      currentNodeId: "node-ai",
+      triggerPayload: { inputs: { hearing_id: "pv-12" }, raw: {}, itemId: "pv-12" },
+    });
+
+    await useCase.execute({
+      session: watchRun,
+      flow,
+      node: aiTaskNode(
+        aiTaskConfig({
+          inputMode: "selected",
+          inputFields: [{ key: "hearing", label: "Hearing", type: "text", optional: false, raw: "" }],
+          inputFieldValues: { hearing: { kind: "trigger_input", inputKey: "hearing_id" } },
+        }),
+      ),
+      messages: [],
+    });
+
+    expect(model.calls[0]!.prompt).toContain("Hearing: pv-12");
+  });
+
   it("records the confidence, rationale and captured values on the message, like any AI turn", async () => {
     const { useCase, messages } = build(
       ok({ values: { summary: "The committee met." }, confidence: 92, rationale: "Clear transcript." }),
