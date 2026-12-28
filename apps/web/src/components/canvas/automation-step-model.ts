@@ -1,7 +1,9 @@
 import {
+  DEFAULT_AGENT_TIME_LIMIT_MINUTES,
   DEFAULT_AI_TASK_CONFIDENCE_THRESHOLD,
   SUGGESTED_AI_TASK_REVIEW_THRESHOLD,
   aiTaskInputModeOf,
+  aiTaskPerformerOf,
   validateAiTaskNodeConfig,
   validateEmailNodeConfig,
   type AiTaskNodeConfig,
@@ -30,7 +32,16 @@ export type AiTaskInputSource = Extract<
   { kind: "step_field" } | { kind: "trigger_input" }
 >;
 
+// Who does the task (ADR-071 §1). The agent and time limit are kept while the author
+// switches back and forth, but saved only when an agent is chosen.
+export interface AiTaskPerformerForm {
+  kind: "wayfinder" | "agent";
+  agentId: string;
+  timeLimitMinutes: number;
+}
+
 export interface AiTaskForm {
+  performer: AiTaskPerformerForm;
   instruction: string;
   acceptAllInputs: boolean;
   inputs: AiTaskInputSource[];
@@ -61,9 +72,18 @@ const readStrings = (value: unknown): string[] =>
 const isInputSource = (source: FieldValueSource | undefined): source is AiTaskInputSource =>
   source?.kind === "step_field" || source?.kind === "trigger_input";
 
+const performerFormFrom = (config: Record<string, unknown>): AiTaskPerformerForm => {
+  const performer = aiTaskPerformerOf(config as unknown as AiTaskNodeConfig);
+  if (performer.kind === "wayfinder") {
+    return { kind: "wayfinder", agentId: "", timeLimitMinutes: DEFAULT_AGENT_TIME_LIMIT_MINUTES };
+  }
+  return { kind: "agent", agentId: performer.agentId ?? "", timeLimitMinutes: performer.timeLimitMinutes };
+};
+
 export const aiTaskFormFromConfig = (config: Record<string, unknown>): AiTaskForm => {
   const sources = (config.inputFieldValues as Record<string, FieldValueSource> | undefined) ?? {};
   return {
+    performer: performerFormFrom(config),
     instruction: typeof config.instruction === "string" ? config.instruction : "",
     acceptAllInputs: aiTaskInputModeOf(config as unknown as AiTaskNodeConfig) === "all",
     inputs: readFields(config.inputFields)
@@ -92,6 +112,25 @@ export const withAiTaskReview = (form: AiTaskForm, enabled: boolean): AiTaskForm
   if (!enabled) return { ...form, confidenceThreshold: 0 };
   return aiTaskReviewEnabled(form) ? form : { ...form, confidenceThreshold: SUGGESTED_AI_TASK_REVIEW_THRESHOLD };
 };
+
+// An agent is another team's system, so it gets only what the author picks.
+export const withAiTaskPerformer = (form: AiTaskForm, kind: AiTaskPerformerForm["kind"]): AiTaskForm => ({
+  ...form,
+  performer: { ...form.performer, kind },
+  acceptAllInputs: kind === "agent" ? false : form.acceptAllInputs,
+});
+
+export type TimeLimitUnit = "minutes" | "hours" | "days";
+
+const MINUTES_PER: Record<TimeLimitUnit, number> = { days: 1440, hours: 60, minutes: 1 };
+
+export const timeLimitParts = (minutes: number): { amount: number; unit: TimeLimitUnit } => {
+  const units: TimeLimitUnit[] = ["days", "hours", "minutes"];
+  const unit = units.find((candidate) => minutes > 0 && minutes % MINUTES_PER[candidate] === 0) ?? "minutes";
+  return { amount: minutes / MINUTES_PER[unit], unit };
+};
+
+export const timeLimitMinutesFrom = (amount: number, unit: TimeLimitUnit): number => amount * MINUTES_PER[unit];
 
 const labelFor = (source: AiTaskInputSource, context: AiTaskEditorContext): string => {
   if (source.kind === "trigger_input") {
@@ -131,6 +170,7 @@ const inputFieldsFrom = (sources: AiTaskInputSource[], context: AiTaskEditorCont
 };
 
 const FIELD_ORDER: AiTaskProblemField[] = [
+  "performer",
   "instruction",
   "inputs",
   "outputs",
@@ -146,6 +186,7 @@ export const aiTaskConfigFromForm = (
     ? { fields: [], values: {} }
     : inputFieldsFrom(form.inputs, context);
   const outputs = parseFieldLines(form.outputLines, { disallowSection: true });
+  const usesAgent = form.performer.kind === "agent";
   const config: AiTaskNodeConfig = {
     instruction: form.instruction,
     inputMode: form.acceptAllInputs ? "all" : "selected",
@@ -153,17 +194,27 @@ export const aiTaskConfigFromForm = (
     inputFieldValues: inputs.values,
     outputType: "structured",
     structuredFields: outputs.fields,
-    confidenceThreshold: form.confidenceThreshold,
+    // An agent scores nothing and brings its own skills and tools.
+    confidenceThreshold: usesAgent ? DEFAULT_AI_TASK_CONFIDENCE_THRESHOLD : form.confidenceThreshold,
     reviewer: form.reviewer,
-    skillRefs: form.skillRefs,
-    allowedMcpToolRefs: form.allowedMcpToolRefs,
+    skillRefs: usesAgent ? [] : form.skillRefs,
+    allowedMcpToolRefs: usesAgent ? [] : form.allowedMcpToolRefs,
+    ...(usesAgent
+      ? {
+          performer: {
+            kind: "agent" as const,
+            agentId: form.performer.agentId || null,
+            timeLimitMinutes: form.performer.timeLimitMinutes,
+          },
+        }
+      : {}),
   };
   const rowProblems = form.outputLines.flatMap((line, outputRow): AiTaskEditorProblem[] => {
     const message = fieldLineError(line, true);
     return message ? [{ field: "outputs", outputRow, message }] : [];
   });
   const problems: AiTaskEditorProblem[] = [
-    ...(!form.acceptAllInputs && form.inputs.length === 0
+    ...(!usesAgent && !form.acceptAllInputs && form.inputs.length === 0
       ? [{ field: "inputs" as const, message: "Pick at least one input, or accept all inputs." }]
       : []),
     ...rowProblems,

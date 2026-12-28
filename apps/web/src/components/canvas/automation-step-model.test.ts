@@ -11,6 +11,9 @@ import {
   placeholderOptions,
   aiTaskReviewEnabled,
   withAiTaskReview,
+  withAiTaskPerformer,
+  timeLimitMinutesFrom,
+  timeLimitParts,
 } from "./automation-step-model";
 
 const priorFields: PriorStepField[] = [
@@ -31,6 +34,7 @@ describe("aiTaskFormFromConfig", () => {
     const form = aiTaskFormFromConfig({});
 
     expect(form).toEqual({
+      performer: { kind: "wayfinder", agentId: "", timeLimitMinutes: 60 },
       instruction: "",
       acceptAllInputs: true,
       inputs: [],
@@ -74,6 +78,7 @@ describe("aiTaskFormFromConfig with a field saved without its raw line", () => {
 
 describe("aiTaskConfigFromForm", () => {
   const form = {
+    performer: { kind: "wayfinder" as const, agentId: "", timeLimitMinutes: 60 },
     instruction: "Summarise.",
     acceptAllInputs: false,
     inputs: [
@@ -229,5 +234,56 @@ describe("AI task review switch", () => {
 
     expect(withAiTaskReview({ ...on, confidenceThreshold: 65 }, true).confidenceThreshold).toBe(65);
     expect(withAiTaskReview(on, false).confidenceThreshold).toBe(0);
+  });
+});
+
+describe("an AI task given to an agent", () => {
+  const opened = aiTaskFormFromConfig({
+    instruction: "Score it.",
+    structuredFields: [{ key: "score", label: "Score", type: "text", optional: false, raw: "Score" }],
+    confidenceThreshold: 80,
+    skillRefs: ["skill-1"],
+    allowedMcpToolRefs: [{ serverId: "server-1", toolName: "search" }],
+  });
+  const chosen = withAiTaskPerformer(opened, "agent");
+  const form = { ...chosen, performer: { ...chosen.performer, agentId: "agent-1" } };
+
+  it("saves the agent and its time limit, and drops what an agent does not use", () => {
+    const { config, problems } = aiTaskConfigFromForm(form, context);
+
+    expect(config.performer).toEqual({ kind: "agent", agentId: "agent-1", timeLimitMinutes: 60 });
+    expect(config).toMatchObject({ inputMode: "selected", confidenceThreshold: 0, skillRefs: [], allowedMcpToolRefs: [] });
+    expect(problems).toEqual([]);
+  });
+
+  it("reads back as saved", () => {
+    const { config } = aiTaskConfigFromForm(form, context);
+
+    expect(aiTaskFormFromConfig(config as unknown as Record<string, unknown>).performer).toEqual(form.performer);
+  });
+
+  it("asks for an agent first when none is chosen", () => {
+    const { problems } = aiTaskConfigFromForm({ ...chosen, instruction: "" }, context);
+
+    expect(problems.map((problem) => problem.field)).toEqual(["performer", "instruction"]);
+  });
+
+  it("keeps the review and tools for a switch back to Wayfinder's AI, and saves no performer then", () => {
+    const { config } = aiTaskConfigFromForm({ ...withAiTaskPerformer(form, "wayfinder"), acceptAllInputs: true }, context);
+
+    expect(config).toMatchObject({ confidenceThreshold: 80, skillRefs: ["skill-1"] });
+    expect(config).not.toHaveProperty("performer");
+  });
+});
+
+describe("the agent time limit", () => {
+  it.each([
+    [60, { amount: 1, unit: "hours" }],
+    [90, { amount: 90, unit: "minutes" }],
+    [10_080, { amount: 7, unit: "days" }],
+    [0, { amount: 0, unit: "minutes" }],
+  ] as const)("shows %i minutes in the largest whole unit", (minutes, parts) => {
+    expect(timeLimitParts(minutes)).toEqual(parts);
+    expect(timeLimitMinutesFrom(parts.amount, parts.unit)).toBe(minutes);
   });
 });

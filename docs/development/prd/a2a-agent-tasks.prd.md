@@ -7,7 +7,7 @@
 - **Target version**: 0.42.0 (bump: MINOR — new feature and schema change)
 - **Base branch**: `main`
 - **Issue**: rbrasier/wayfinder#450
-- **Phase doc**: `docs/development/to-be-implemented/a2a-agent-tasks.phase.md`
+- **Phase doc**: `docs/development/implemented/alpha-4/v0.42.0/a2a-agent-tasks.phase.md`
 - **ADR**: ADR-071
 
 ## 1. Problem

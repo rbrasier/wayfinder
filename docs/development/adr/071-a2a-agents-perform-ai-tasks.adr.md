@@ -122,7 +122,8 @@ a data part with the same content as JSON. The answer is read in this order:
 3. plain text, only when the step has exactly one text or narrative output field.
 
 Values are stored as received. Strings are not trimmed; numbers and booleans take
-their JSON form. A missing required field, or a value that fails its field's
+their JSON form, except that a yes/no field takes `true` and `false` as Yes and No,
+and a field that holds several values takes an array of strings. A missing required field, or a value that fails its field's
 rules, moves the task to `needs_result` with the agent's text kept for the
 reviewer. No model fills the gap, because the result would no longer be the
 agent's.
@@ -204,7 +205,7 @@ outgoing edges park the run through `awaitingConfirmationNodeId`.
 
 `@a2a-js/sdk` (1.3.0 when written, Apache-2.0) is used in `packages/adapters`
 only, over JSON-RPC and HTTP+JSON, with its 0.3 compatibility layer on. The domain
-port `IAgentClient` exposes Wayfinder's own types.
+port `IRemoteAgentClient` exposes Wayfinder's own types.
 
 Requests go through a guarded `fetch`: metadata addresses are always refused,
 redirects are never followed, and time and size are capped. Private addresses are

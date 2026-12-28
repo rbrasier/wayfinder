@@ -1,3 +1,4 @@
+import type { AgentTaskState } from "@wayfinder/domain";
 import { describeToolSources } from "./turn-activity";
 
 // What the chat shows while a step that runs by itself is current (ADR-065 §2):
@@ -12,16 +13,41 @@ export interface PendingReview {
   isViewer: boolean;
 }
 
+// The open task on the step, when an agent does it (ADR-071 §6).
+export interface PendingAgentTask {
+  agentName: string;
+  state: AgentTaskState;
+  neededName: string | null;
+  isViewer: boolean;
+}
+
+const agentTaskMessage = (task: PendingAgentTask): string => {
+  const needed = task.neededName ?? "the person responsible";
+  if (task.state === "needs_reply") {
+    return task.isViewer
+      ? `${task.agentName} has a question for you.`
+      : `Waiting for ${needed} to answer a question from ${task.agentName}.`;
+  }
+  if (task.state === "needs_result") {
+    return task.isViewer
+      ? `${task.agentName} could not finish this task. It needs a result from you.`
+      : `Waiting for ${needed} to enter the result, because ${task.agentName} could not finish it.`;
+  }
+  return `Waiting for ${task.agentName}…`;
+};
+
 export const automationStepState = (input: {
   nodeType: string | null;
   sessionStatus: string;
   pendingReview: PendingReview | null;
+  agentTask?: PendingAgentTask | null;
   // The MCP servers the task is consulting right now, when it says so.
   consultingSources?: readonly string[] | null;
 }): AutomationStepState => {
   if (input.sessionStatus !== "active") return null;
   if (input.nodeType === "email") return { message: "Sending email…" };
   if (input.nodeType !== "ai_task") return null;
+  if (input.agentTask) return { message: agentTaskMessage(input.agentTask) };
   const review = input.pendingReview;
   if (!review && input.consultingSources) {
     return { message: `AI task running — consulting ${describeToolSources(input.consultingSources)}…` };

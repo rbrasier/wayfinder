@@ -44,3 +44,13 @@ export const loadTaskForPerson = async (
   if (!states.includes(task.data.state) || !isSessionOnTask(session.data, task.data)) return err(ALREADY_DEALT_WITH);
   return ok({ task: task.data, session: session.data });
 };
+
+// What every audit entry about a task carries, the agent's class included, so an
+// auditor can tell internal from external without looking the agent up.
+export const agentTaskAuditMetadata = (task: AgentTask): Record<string, unknown> => ({
+  agentTaskId: task.id,
+  nodeId: task.nodeId,
+  agentId: task.agentId,
+  agentName: task.agentName,
+  agentClassification: task.agentClassification,
+});

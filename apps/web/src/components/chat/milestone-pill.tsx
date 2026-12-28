@@ -5,7 +5,8 @@ import { Spinner } from "@/components/ui/spinner";
 
 interface MilestonePillProps {
   nodeName: string;
-  confidence: number;
+  // Null when nothing scored the step, as for a result an agent gave.
+  confidence: number | null;
   documentState?: "generating" | "no_template" | "failed" | "done" | null;
   onRegenerate?: () => void;
 }
@@ -62,7 +63,8 @@ export function MilestonePill({
           <path d="M3.5 6l2 2 3-3" stroke="white" strokeWidth="1.2" fill="none" />
         </svg>
         <span>
-          Step complete — {nodeName} ({confidence}%)
+          Step complete — {nodeName}
+          {confidence === null ? "" : ` (${confidence}%)`}
         </span>
       </div>
     </div>

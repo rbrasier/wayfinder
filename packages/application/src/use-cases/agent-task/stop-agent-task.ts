@@ -1,5 +1,5 @@
 import { ok, type AgentTask, type IAuditLogger, type Result } from "@wayfinder/domain";
-import { loadTaskForPerson, type PersonAgentTaskDependencies, type PersonAgentTaskInput } from "./person-agent-task";
+import { agentTaskAuditMetadata, loadTaskForPerson, type PersonAgentTaskDependencies, type PersonAgentTaskInput } from "./person-agent-task";
 
 export interface StopAgentTaskDependencies extends PersonAgentTaskDependencies {
   auditLogger: IAuditLogger;
@@ -24,13 +24,7 @@ export class StopAgentTask {
       action: "agent.task.stopped",
       resourceType: "session",
       resourceId: task.sessionId,
-      metadata: {
-        agentTaskId: task.id,
-        nodeId: task.nodeId,
-        agentId: task.agentId,
-        agentName: task.agentName,
-        failureReason: task.failureReason,
-      },
+      metadata: { ...agentTaskAuditMetadata(task), failureReason: task.failureReason },
     });
     return ok(task);
   }

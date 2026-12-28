@@ -54,7 +54,10 @@ describe("ReplyToAgent", () => {
 
     expect(harness.latest()).toMatchObject({ state: "queued", awaitingUserId: null, waitingSince: null });
     expect(harness.latest().exchange.at(-1)).toMatchObject({ from: "person", userId: reviewer, text: "GB" });
-    expect(harness.auditLogger.entries.at(-1)).toMatchObject({ action: "agent.task.replied", actorId: reviewer });
+    expect(harness.auditLogger.entries.at(-1)).toMatchObject({
+      action: "agent.task.replied", actorId: reviewer,
+      metadata: { agentClassification: expect.stringMatching(/^(internal|external)$/) },
+    });
     expect(JSON.stringify(harness.auditLogger.entries)).not.toContain("GB");
   });
 
@@ -128,7 +131,10 @@ describe("RetryAgentTask", () => {
       deadlineAt: new Date("2026-01-01T13:00:00Z"),
     });
     expect(Object.keys(harness.session().pendingExecutions)).toEqual([retried.data!.correlationId]);
-    expect(harness.auditLogger.entries.at(-1)).toMatchObject({ action: "agent.task.retried" });
+    expect(harness.auditLogger.entries.at(-1)).toMatchObject({
+      action: "agent.task.retried",
+      metadata: { agentClassification: expect.stringMatching(/^(internal|external)$/) },
+    });
 
     harness.replies.push(ok(answering({ score: "9" })));
     await harness.advance.execute();
@@ -157,6 +163,9 @@ describe("StopAgentTask", () => {
     expect(harness.session().status).toBe("cancelled");
     expect(harness.latest().state).toBe("stopped");
     expect(harness.cancelled).toEqual(["remote-1"]);
-    expect(harness.auditLogger.entries.at(-1)).toMatchObject({ action: "agent.task.stopped" });
+    expect(harness.auditLogger.entries.at(-1)).toMatchObject({
+      action: "agent.task.stopped",
+      metadata: { agentClassification: expect.stringMatching(/^(internal|external)$/) },
+    });
   });
 });

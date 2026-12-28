@@ -14,6 +14,9 @@ interface ChatComposerProps {
   onSubmit: () => void;
   disabled?: boolean;
   readOnly?: boolean;
+  placeholder?: string;
+  // Off where the text goes to an agent's task, which takes no files.
+  allowsAttachments?: boolean;
 }
 
 interface SessionUploadSummary {
@@ -30,6 +33,8 @@ export function ChatComposer({
   onSubmit,
   disabled = false,
   readOnly = false,
+  placeholder = "Message Wayfinder…",
+  allowsAttachments = true,
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -62,9 +67,9 @@ export function ChatComposer({
   }, [sessionId]);
 
   useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || !allowsAttachments) return;
     void refreshUploads();
-  }, [readOnly, refreshUploads]);
+  }, [readOnly, allowsAttachments, refreshUploads]);
 
   const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -145,22 +150,26 @@ export function ChatComposer({
         )}
 
         <div className="flex items-end gap-[10px] rounded-[14px] border border-[#dedad2] bg-white px-[12px] py-[10px] shadow-[0_6px_18px_-14px_rgba(28,27,25,0.4)] focus-within:border-wf-primary-dim">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ACCEPT_ATTRIBUTE}
-            onChange={handleFileSelected}
-            className="hidden"
-          />
-          <button
-            type="button"
-            aria-label="Attach a file for context"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={disabled || isUploading}
-            className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-[#666055] transition-colors hover:bg-[#f5f3ee] hover:text-[#1c1b19] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Paperclip className="h-[17px] w-[17px]" />
-          </button>
+          {allowsAttachments && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPT_ATTRIBUTE}
+                onChange={handleFileSelected}
+                className="hidden"
+              />
+              <button
+                type="button"
+                aria-label="Attach a file for context"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={disabled || isUploading}
+                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-[#666055] transition-colors hover:bg-[#f5f3ee] hover:text-[#1c1b19] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Paperclip className="h-[17px] w-[17px]" />
+              </button>
+            </>
+          )}
           <textarea
             ref={textareaRef}
             rows={1}
@@ -168,7 +177,7 @@ export function ChatComposer({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={disabled}
-            placeholder="Message Wayfinder…"
+            placeholder={placeholder}
             className="flex-1 resize-none border-none bg-transparent py-[5px] text-[14px] leading-[1.45] text-[#1c1b19] outline-hidden placeholder:text-[#736d5f] disabled:cursor-not-allowed"
             style={{ minHeight: "30px", maxHeight: "120px", overflowY: "auto" }}
           />

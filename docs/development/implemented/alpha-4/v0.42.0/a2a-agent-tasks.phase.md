@@ -1,6 +1,6 @@
 # Phase — A2A Agents as an Option on the AI Task
 
-- **Status**: In build. Reviewed 2026-12-28; the requester then approved with one
+- **Status**: Implemented. Reviewed 2026-12-28; the requester then approved with one
   change: external agents and external MCP servers are allowed, and the class is
   kept as a recorded marker
 - **Target version**: **0.42.0** (MINOR: new feature and schema change)
@@ -99,7 +99,7 @@ An agent named by an open task cannot be deleted, only disabled. If
 
 | # | Work |
 | - | ---- |
-| A1 | Domain: `entities/agent.ts` (types, validation) and ports `agent-repository`, `agent-secret-store`, `agent-client`. Reuse the MCP header and OAuth validation by moving it to a shared module rather than copying it |
+| A1 | Domain: `entities/remote-agent.ts` (types, validation) and ports `IRemoteAgentRepository`, `IRemoteAgentSecretStore`, `IRemoteAgentClient`. Reuse the MCP header and OAuth validation by moving it to a shared module rather than copying it |
 | A2 | Migration for both tables; repositories and secret store |
 | A3 | Adapter `packages/adapters/src/a2a/`: SDK client, guarded fetch (reuse `isMetadataAddress`), state mapping, answer reading, auditing wrapper. Generalise the OAuth token source for both callers |
 | A4 | Application: register, update, enable or disable, delete, test and list agents |

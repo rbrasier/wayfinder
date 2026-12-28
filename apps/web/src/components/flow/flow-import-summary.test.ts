@@ -57,6 +57,12 @@ describe("formatAssetSize", () => {
 });
 
 describe("describeDependency", () => {
+  it("names an agent", () => {
+    expect(describeDependency({ kind: "agent", sourceId: "src-agent", name: "Fraud check", nodeIds: ["node-1"] })).toBe(
+      "Agent: Fraud check",
+    );
+  });
+
   it("names a skill", () => {
     expect(describeDependency(skill)).toBe("Skill: Procurement Policy");
   });

@@ -8,6 +8,7 @@ import {
   type Result,
 } from "@wayfinder/domain";
 import {
+  agentTaskAuditMetadata,
   ALREADY_DEALT_WITH,
   loadTaskForPerson,
   type PersonAgentTaskDependencies,
@@ -50,7 +51,7 @@ export class ReplyToAgent {
       action: "agent.task.replied",
       resourceType: "session",
       resourceId: task.sessionId,
-      metadata: { agentTaskId: task.id, nodeId: task.nodeId, agentId: task.agentId, agentName: task.agentName },
+      metadata: agentTaskAuditMetadata(task),
     });
     return ok(queued.data);
   }

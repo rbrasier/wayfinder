@@ -44,6 +44,7 @@ import { resolveApprovalDecisionDocument } from "./approval-decision-document";
 import { resolveApproverEditDocument } from "./approver-edit-document";
 import { showsDocumentCard, showsEditAffordance } from "./document-card-state";
 import { participantInitials, participantTint } from "./participant-identity";
+import { completionScore } from "@/lib/step-completion";
 import { streamingTail } from "./streaming-tail";
 
 interface ConfidenceAnnotation {
@@ -351,7 +352,7 @@ export function MessageFeed({
 
           const { isAdvancing: isAdvancingMsg, docState } = resolveMilestoneState({
             role: msg.role,
-            confidence: msg.confidence,
+            confidence: completionScore(msg),
             stepNodeId: msg.stepNodeId,
             documentStatus: msg.documentStatus,
             hasDocument: Boolean(msg.document),
@@ -478,7 +479,7 @@ export function MessageFeed({
               {isAdvancingMsg && node && !isNeverDone && (
                 <MilestonePill
                   nodeName={node.name}
-                  confidence={msg.confidence ?? 0}
+                  confidence={msg.confidence}
                   documentState={docState}
                   onRegenerate={
                     docState === "failed" && onRegenerateDocument
@@ -660,7 +661,7 @@ export function MessageFeed({
 
       {isComplete && !isStreaming && <FlowCompletePill />}
 
-      {dbMessages.length === 0 && !isStreaming && !error && (
+      {dbMessages.length === 0 && !isStreaming && !error && !pendingAutomation && (
         <div className="flex flex-1 items-center justify-center text-center text-[13px] text-[#666055]">
           <p>The conversation will begin once you send your first message.</p>
         </div>

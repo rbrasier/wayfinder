@@ -59,4 +59,10 @@ describe("unresolvedBadgeModel", () => {
       'Missing: skill "Procurement Policy", MCP tool "lookup_supplier" on "Finance"',
     );
   });
+
+  it("names a missing agent", () => {
+    const agent: FlowExportDependency = { kind: "agent", sourceId: "src-agent", name: "Fraud check", nodeIds: ["node-1"] };
+
+    expect(unresolvedBadgeModel({ unresolvedDependencies: [agent] })?.title).toBe('Missing: agent "Fraud check"');
+  });
 });

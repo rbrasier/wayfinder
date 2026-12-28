@@ -18,6 +18,7 @@ import type { SessionGraphDependencies } from "../../services/resolve-session-gr
 import { findTaskNode } from "./agent-task-context";
 import { createAgentTask } from "./create-agent-task";
 import {
+  agentTaskAuditMetadata,
   ALREADY_DEALT_WITH,
   loadTaskForPerson,
   type PersonAgentTaskDependencies,
@@ -93,11 +94,8 @@ export class RetryAgentTask {
       resourceType: "session",
       resourceId: task.sessionId,
       metadata: {
-        agentTaskId: created.data.id,
+        ...agentTaskAuditMetadata(created.data),
         previousAgentTaskId: task.id,
-        nodeId: task.nodeId,
-        agentId: task.agentId,
-        agentName: task.agentName,
         failureReason: task.failureReason,
       },
     });

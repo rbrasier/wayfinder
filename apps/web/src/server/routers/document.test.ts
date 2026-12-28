@@ -221,6 +221,23 @@ describe("document field authorisation", () => {
 });
 
 describe("document.getFields", () => {
+  it.each([
+    [{ kind: "agent", agentId: null, agentName: "Fraud check", classification: "external", taskId: null }, { kind: "agent", name: "Fraud check", classification: "external" }],
+    [{ kind: "person", userId: "user-1" }, { kind: "person", name: "a@b.c" }],
+    [undefined, null],
+  ])("says who supplied the values when Wayfinder's AI did not (%#)", async (suppliedBy, expected) => {
+    const container = makeContainer();
+    (container.repos.sessionStepOutputs.findByMessageId as ReturnType<typeof vi.fn>).mockResolvedValue(
+      ok({ ...stepOutput, fields: stepOutput.fields.map((field) => ({ ...field, suppliedBy })) }),
+    );
+
+    const result = await createCaller(contextWith(container)).document.getFields({
+      messageId: "11111111-1111-1111-1111-111111111111",
+    });
+
+    expect(result.supplier).toEqual(expected);
+  });
+
   it("returns each field pre-filled from the step output and editable=true", async () => {
     const caller = createCaller(contextWith(makeContainer()));
 

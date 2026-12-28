@@ -12,6 +12,7 @@ import {
 } from "@wayfinder/domain";
 import { coerceGroupItems, extractStructuredFields } from "../document/structured-fields";
 import {
+  agentTaskAuditMetadata,
   ALREADY_DEALT_WITH,
   loadTaskForPerson,
   type PersonAgentTaskDependencies,
@@ -103,13 +104,7 @@ export class ConfirmAgentResult {
       action: "agent.task.result_entered",
       resourceType: "session",
       resourceId: task.sessionId,
-      metadata: {
-        agentTaskId: task.id,
-        nodeId: task.nodeId,
-        agentId: task.agentId,
-        agentName: task.agentName,
-        failureReason: task.failureReason,
-      },
+      metadata: { ...agentTaskAuditMetadata(task), failureReason: task.failureReason },
     });
     return ok(task);
   }
