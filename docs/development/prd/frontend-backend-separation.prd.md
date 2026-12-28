@@ -79,6 +79,7 @@ configuration and transport.
 - New error state — **Versions don't match**: names both contract numbers.
 - New prompt — **Refresh to continue**: the open tab is older than the UI server.
   It never reloads the page by itself.
+- `GET /healthz` on the UI (new) — whether the UI process is up; no detail.
 - `apps/api` gains the tRPC endpoint and the application routes now under
   `apps/web/src/app/api`. `/health` and `/v1/webhooks` keep their addresses.
 - tRPC: no procedure is added, removed or renamed.
@@ -102,7 +103,8 @@ None.
       ADR-071 §2 set.
 - [ ] With `BACKEND_URL` and any one of those variables set, `web` exits non-zero
       and names the variable, never its value.
-- [ ] The UI-only image contains no `packages/adapters` code and no backend bundle.
+- [ ] The UI-only image contains no backend bundle, and no `packages/adapters` code
+      other than the telemetry entry point.
 
 **Trust**
 - [ ] A backend request with a missing, expired, malformed or wrongly signed token
@@ -122,7 +124,7 @@ None.
       the public origin.
 - [ ] Closing a tab releases its event-stream subscription. A chat turn that has
       started still finishes and is saved, as today.
-- [ ] The backend stops within its shutdown deadline with event streams open.
+- [ ] With event streams open, the backend exits within 30 seconds of `SIGTERM`.
 - [ ] After an uncaught exception the backend exits non-zero, so the platform
       restarts it.
 

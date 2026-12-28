@@ -48,9 +48,20 @@ differently. Each difference is listed and resolved deliberately.
 
 ## Stage 1 — Proof, then stop/go
 
-Build the forwarder and the Express adapter for web-standard handlers, and move
-only: one tRPC query, the chat stream, the session event stream, one upload, and
-password and certificate sign-in. The rest stays where it is.
+**Nothing moves in this stage.** Chat streaming and sign-in each need nearly the
+whole web container, so moving only those routes would mean doing most of stage 3
+before the decision it is meant to inform. Instead, build the two pieces that carry
+the risk and point them at the existing code where it is:
+
+- the **forwarder**, a route handler in `apps/web`;
+- the **Express adapter** for web-standard handlers, in `apps/api`;
+- a **proof backend**, not shipped, which mounts the existing route files from
+  `apps/web/src/app/api` on Express through the adapter;
+- a **proof UI**, not shipped: the smallest server that runs the real forwarder in
+  the pinned Next.js version.
+
+The first two are production code with unit tests, and stages 2 and 3 use them. The
+last two live under `load/` or a test folder and are deleted at stage 3.
 
 **Prove, with the UI and backend as separate processes:**
 
@@ -64,8 +75,10 @@ password and certificate sign-in. The rest stays where it is.
 5. Malformed headers, including invalid token and percent-encoding, never end the
    backend process.
 
-**Measure** against 0.41.29: time to first byte for the chats list, a chat and one
-admin page; time to first chat token; and memory for the combined container.
+**Measure** against 0.41.29: the cost the forwarder adds to one tRPC call,
+to the first streamed byte and to a large upload; and the memory of each process.
+Page timings that depend on the HTTP tRPC caller are estimated from the per-call
+cost, and measured for real in stage 4.
 
 **Also establish** that the router's declaration bundle can be generated, both for
 the UI's types and for the ADR-072 fingerprint.
@@ -119,8 +132,12 @@ running turns finish up to a deadline.
   viewing as another user would see their own data (ADR-059, impersonation).
 - Replace the two direct `getContainer()` calls for branding in the root and sign-in
   layouts. If the backend is down, render the default brand and the error page.
-- Remove `@wayfinder/adapters`, database and AI dependencies from `apps/web`, and
-  add the ESLint rule.
+- Remove `@wayfinder/adapters`, database and AI dependencies from `apps/web`, except
+  the `@wayfinder/adapters/telemetry` entry point that `instrumentation.ts` uses, and
+  add the ESLint rule. `ApiPagingStyle` moves to `packages/domain`.
+- `web` stops running migrations at start in split mode; it has no database.
+- `GET /healthz` on the UI reports only that the UI process is up, so a load balancer
+  does not remove healthy UI servers while the backend restarts.
 - The launcher for combined mode, and the credential refusal for split mode.
 - `restart.sh` and `pnpm dev` start both halves with no new steps.
 - Run the existing browser suite in both modes.

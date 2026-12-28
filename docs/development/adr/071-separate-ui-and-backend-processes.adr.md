@@ -34,7 +34,8 @@ The tRPC routers, the application routes, sign-in, chat streaming, the event
 stream, the scheduler tick and the web container move to `apps/api`.
 `apps/web` keeps pages, components and browser code. It may import
 `@wayfinder/shared` and `@wayfinder/domain`, and pure functions from
-`@wayfinder/application`, but **not** `@wayfinder/adapters`. ESLint enforces this.
+`@wayfinder/application`, but **not** `@wayfinder/adapters`. ESLint enforces this. The one exception is
+`@wayfinder/adapters/telemetry`, which exports traces and reads no credential store.
 
 Routes move as they are: functions from a web-standard `Request` to a `Response`.
 One adapter mounts them on Express. Rewriting them as Express handlers would
@@ -81,7 +82,9 @@ failures seen in the reporter's prototype.
 
 The forwarder is a streaming catch-all route handler that:
 
-- streams both directions without buffering, and applies no total time limit;
+- streams both directions without buffering, and applies no total time limit. Node's
+  `fetch` gives up after 300 seconds without data by default, so the idle limit is
+  set explicitly rather than inherited;
 - passes on cancellation, so a closed tab closes its event stream;
 - passes `Set-Cookie` and redirects through unchanged;
 - preserves the visitor's original address and certificate headers in dedicated
@@ -104,8 +107,9 @@ established library, chosen at build time, not hand-written code.
 
 The token answers "is this a Wayfinder service?" and nothing else. Session,
 permission and tenancy checks run in the backend exactly as now. Exempt:
-`/v1/webhooks`, which has its own signature check, and `/health`, which returns
-only whether the process is well. The `api` scheduler signs its own tick calls.
+`/v1/webhooks`, which has its own signature check, and `/health`, whose response
+is unchanged: it reports whether Postgres and the other services are reachable, and
+platform health checks already depend on it. The `api` scheduler signs its own tick calls.
 
 The application routes do not inherit the permissive `cors()` that
 `apps/api/src/app.ts` applies to everything today.
@@ -124,7 +128,9 @@ published under the same version by the same job.
   told this plainly.
 - Every page load gains a network hop; on loopback in combined mode.
 - **Lambda installs must change.** Lambda cannot run a child process alongside the
-  UI in this way, so that stack becomes split. This is the one topology whose
+  UI in this way, so that stack becomes split. This replaces the ADR-056 topology of
+  one web function holding every credential; its rule that the container path wins
+  when the two disagree still stands. This is the one topology whose
   operators have work to do on upgrade.
 - Combined and split must both be smoke-tested in CI.
 - `web` in combined mode runs two Node processes and needs more memory. Stage 1
