@@ -1,19 +1,17 @@
 import {
-  agentUnavailableReason,
   aiTaskPerformerOf,
   DEFAULT_AGENT_TIME_LIMIT_MINUTES,
   domainError,
   err,
-  ok,
   type AgentTask,
   type AiTaskNodeConfig,
   type IAuditLogger,
   type IRemoteAgentClient,
-  type IRemoteAgentRepository,
   type IUnitOfWork,
   type Result,
   type Session,
 } from "@wayfinder/domain";
+import { findCallableAgent, type AgentLookup } from "../../services/find-callable-agent";
 import type { SessionGraphDependencies } from "../../services/resolve-session-graph";
 import { findTaskNode } from "./agent-task-context";
 import { createAgentTask } from "./create-agent-task";
@@ -26,7 +24,7 @@ import {
 } from "./person-agent-task";
 
 export interface RetryAgentTaskDependencies extends PersonAgentTaskDependencies {
-  agents: Pick<IRemoteAgentRepository, "findById">;
+  agentLookup: AgentLookup;
   client: Pick<IRemoteAgentClient, "cancelTask">;
   graph: SessionGraphDependencies;
   unitOfWork: IUnitOfWork;
@@ -45,12 +43,10 @@ export class RetryAgentTask {
     if (loaded.error) return loaded;
     const { task, session } = loaded.data;
 
-    const agent = task.agentId ? await this.dependencies.agents.findById(task.agentId) : ok(null);
-    if (agent.error) return agent;
-    const unavailable = agentUnavailableReason(agent.data);
-    if (unavailable || !agent.data) {
-      return err(domainError("VALIDATION_FAILED", unavailable ?? "The agent was not found."));
-    }
+    const found = await findCallableAgent(this.dependencies.agentLookup, task.agentId);
+    if (found.error) return found;
+    const { agent, unavailable } = found.data;
+    if (!agent) return err(domainError("VALIDATION_FAILED", unavailable));
 
     const timeLimitMinutes = await this.timeLimitMinutes(session, task);
     const now = this.dependencies.now();
@@ -61,9 +57,9 @@ export class RetryAgentTask {
         sessionId: task.sessionId,
         flowId: task.flowId,
         nodeId: task.nodeId,
-        agentId: agent.data.id,
-        agentName: agent.data.label,
-        agentClassification: agent.data.classification,
+        agentId: agent.id,
+        agentName: agent.label,
+        agentClassification: agent.classification,
         attempt: task.attempt + 1,
         correlationId: this.dependencies.newId(),
         request: task.request,
@@ -87,7 +83,7 @@ export class RetryAgentTask {
     if (created.error) return created;
 
     // The first attempt may still be open at the agent, waiting for an answer.
-    if (task.remoteTaskId) await this.dependencies.client.cancelTask(agent.data, task.remoteTaskId);
+    if (task.remoteTaskId) await this.dependencies.client.cancelTask(agent, task.remoteTaskId);
     await this.dependencies.auditLogger.log({
       actorId: input.userId,
       action: "agent.task.retried",

@@ -51,8 +51,9 @@ branch problems.
 Complies with ADR-001. `@a2a-js/sdk` is a dependency of `packages/adapters` only.
 Every port returns a `Result`. Test files are written before implementation files.
 
-No new feature flag. The step stays behind `ai_task_node`, and with no
-active agent registered the option is not offered. Disabling an agent stops it.
+The feature is behind its own flag, `a2a_agents`, off by default (added at the
+requester's instruction after the build; ADR-071 §2). `ai_task_node` is still needed
+too. Disabling one agent stops that agent; the flag stops all of them.
 
 ## 3. Database
 

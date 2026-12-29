@@ -461,9 +461,13 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
     { key: "mcp" },
     { enabled: showsTechnicalArea },
   );
-  // An agent can only be given an AI task, so the register follows that step's flag.
+  // An agent can only be given an AI task, so the register needs that step's flag too.
   const aiTaskFlagQuery = trpc.featureFlag.isAdminSurfaceEnabled.useQuery(
     { key: "ai_task_node" },
+    { enabled: showsTechnicalArea },
+  );
+  const agentsFlagQuery = trpc.featureFlag.isAdminSurfaceEnabled.useQuery(
+    { key: "a2a_agents" },
     { enabled: showsTechnicalArea },
   );
   const organisationsEnabledQuery = trpc.organisation.isEnabled.useQuery(undefined, {
@@ -496,7 +500,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   const adminNav = filterAdminNavGroups(buildAdminNav({
     skillsEnabled: skillsFlagQuery.data ?? false,
     mcpEnabled: mcpFlagQuery.data ?? false,
-    agentsEnabled: aiTaskFlagQuery.data ?? false,
+    agentsEnabled: (agentsFlagQuery.data && aiTaskFlagQuery.data) ?? false,
     canCurate,
     organisationsEnabled: organisationsEnabledQuery.data ?? false,
     extractionEnabled,

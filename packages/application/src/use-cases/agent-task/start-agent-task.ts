@@ -1,5 +1,4 @@
 import {
-  agentUnavailableReason,
   domainError,
   err,
   isAgentTaskOpen,
@@ -12,15 +11,14 @@ import {
   type FlowNode,
   type IAgentTaskRepository,
   type ILanguageModel,
-  type IRemoteAgentRepository,
   type ISessionStepOutputRepository,
   type IUnitOfWork,
-  type RemoteAgent,
   type Result,
   type Session,
   type SessionMessage,
 } from "@wayfinder/domain";
 import { accumulateInsights } from "../../services/accumulate-insights";
+import { findCallableAgent, type AgentLookup } from "../../services/find-callable-agent";
 import { resolveFieldValues } from "../../services/resolve-field-values";
 import { createAgentTask } from "./create-agent-task";
 
@@ -37,7 +35,7 @@ export type StartAgentTaskOutput = { outcome: "waiting_on_agent" | "agent_finish
 
 export interface StartAgentTaskDependencies {
   unitOfWork: IUnitOfWork;
-  agents: Pick<IRemoteAgentRepository, "findById">;
+  agentLookup: AgentLookup;
   agentTasks: Pick<IAgentTaskRepository, "findLatest">;
   sessionStepOutputs: Pick<ISessionStepOutputRepository, "listBySession">;
   languageModel: ILanguageModel;
@@ -64,8 +62,10 @@ export class StartAgentTask {
     const resumed = this.resumeFrom(latest.data, input.session);
     if (resumed) return ok(resumed);
 
-    const agent = await this.findAgent(input.performer.agentId);
-    if (agent.error) return agent;
+    const found = await findCallableAgent(this.dependencies.agentLookup, input.performer.agentId);
+    if (found.error) return found;
+    const { agent, unavailable } = found.data;
+    if (!agent) return err(domainError("VALIDATION_FAILED", unavailable));
     const request = await this.buildRequest(input);
     if (request.error) return request;
 
@@ -74,9 +74,9 @@ export class StartAgentTask {
       sessionId: input.session.id,
       flowId: input.flow.id,
       nodeId: input.node.id,
-      agentId: agent.data.id,
-      agentName: agent.data.label,
-      agentClassification: agent.data.classification,
+      agentId: agent.id,
+      agentName: agent.label,
+      agentClassification: agent.classification,
       attempt: (latest.data?.attempt ?? 0) + 1,
       correlationId: newId(),
       request: request.data,
@@ -98,14 +98,6 @@ export class StartAgentTask {
       return { outcome: "agent_finished", agentTaskId: latest.id };
     }
     return null;
-  }
-
-  private async findAgent(agentId: string | null): Promise<Result<RemoteAgent>> {
-    const found = agentId ? await this.dependencies.agents.findById(agentId) : ok(null);
-    if (found.error) return found;
-    const reason = agentUnavailableReason(found.data);
-    if (reason || !found.data) return err(domainError("VALIDATION_FAILED", reason ?? "The agent was not found."));
-    return ok(found.data);
   }
 
   private async buildRequest(input: StartAgentTaskInput): Promise<Result<AgentTaskRequest>> {

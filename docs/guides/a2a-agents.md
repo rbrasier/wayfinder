@@ -4,9 +4,24 @@ An AI task step can be done by an agent another team runs, as long as the agent
 speaks the [Agent2Agent (A2A) protocol](https://a2a-protocol.org). This guide is for
 the admin who registers agents, the author who picks one, and the team that runs one.
 
+## For admins: switch agents on
+
+Agents are **off** until an admin turns on the `a2a_agents` flag under **Admin →
+Flags**. The AI task step (`ai_task_node`) must be on too. To limit which authors may
+give work to agents, set roles on the flag. People running a published flow do not
+need the role.
+
+Turning the flag off again stops all contact with agents:
+
+- **Admin → Agents** disappears, but registered agents are kept.
+- Authors cannot pick an agent, and a flow that uses one cannot be published.
+- A run that reaches an agent's step stops with an error and can be retried later.
+- A task an agent was working on goes to the person named on the step, who can enter
+  the result or stop the run. The agent is not told.
+
 ## For admins: register an agent
 
-**Admin → Agents** (needs the technical admin area, and the AI task step switched on).
+**Admin → Agents** (needs the technical admin area).
 
 | Setting | What to enter |
 | ------- | ------------- |
@@ -25,8 +40,9 @@ people know where data goes: authors see it when they pick an agent, and it is
 recorded on the task, on the result and in the audit log. Changing it later does not
 change what was already recorded. MCP servers work the same way.
 
-To stop an agent being used, press **Disable**. Flows that use it can no longer be
-published, and a run that reaches it goes to the step's reviewer instead.
+To stop one agent being used, press **Disable**. Flows that use it can no longer be
+published, and a run that reaches its step stops with an error. A task it was already
+working on goes to the step's reviewer.
 
 The agent's card may only point to the same address (scheme, host and port) as the
 one you registered. Wayfinder never follows redirects.
@@ -34,7 +50,7 @@ one you registered. Wayfinder never follows redirects.
 ## For authors: give an AI task to an agent
 
 In an AI task step, set **Who does this task** to **An agent**. The choice appears
-once an admin has registered one.
+once an admin has switched agents on and registered one.
 
 - **What the agent receives:** the instruction, the inputs you pick, and the list of
   output fields. Nothing else from the chat.

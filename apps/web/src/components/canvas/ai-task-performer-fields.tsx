@@ -26,6 +26,7 @@ interface AiTaskPerformerFieldsProps {
 // §1). Offered only where there is an agent to pick, or one is already named.
 export function AiTaskPerformerFields({ form, onChange, problems }: AiTaskPerformerFieldsProps) {
   const agentsQuery = trpc.agent.listForAuthors.useQuery();
+  const agentsFlag = trpc.featureFlag.isEnabledForMe.useQuery({ key: "a2a_agents" });
   const agents = agentsQuery.data ?? [];
   const { performer } = form;
   // Held here rather than worked out from the minutes, or typing 60 minutes would
@@ -55,6 +56,13 @@ export function AiTaskPerformerFields({ form, onChange, problems }: AiTaskPerfor
           <option value="agent">An agent</option>
         </select>
       </div>
+
+      {usesAgent && agentsFlag.data === false && (
+        <p className="rounded-[9px] bg-[#fdf3e3] px-3 py-2 text-[12.5px] text-[#7a4b0c]">
+          Agents are not available to you. An administrator may have switched them off. Choose
+          Wayfinder&apos;s AI to save this step.
+        </p>
+      )}
 
       {usesAgent && (
         <>

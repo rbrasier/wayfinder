@@ -137,7 +137,8 @@ function AgentFormFields({ idPrefix, agent, submitLabel, isSaving, error, onSubm
 
 export function AdminAgentsContent() {
   const utils = trpc.useUtils();
-  const agentsQuery = trpc.agent.list.useQuery();
+  const switchedOn = trpc.featureFlag.isAdminSurfaceEnabled.useQuery({ key: "a2a_agents" });
+  const agentsQuery = trpc.agent.list.useQuery(undefined, { enabled: switchedOn.data === true });
   // Remounts the form empty once an agent has been saved.
   const [registeredCount, setRegisteredCount] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -172,6 +173,16 @@ export function AdminAgentsContent() {
     onSuccess: (data, variables) => noteOn(variables.id, agentTestSummary(data)),
     onError: (cause, variables) => noteOn(variables.id, `Failed — ${cause.message}`),
   });
+
+  if (switchedOn.data === false) {
+    return (
+      <div className="container py-8">
+        <p className="text-sm text-muted-foreground">
+          Using agents is switched off. Turn on <code>a2a_agents</code> under Flags to register one.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full overflow-auto">

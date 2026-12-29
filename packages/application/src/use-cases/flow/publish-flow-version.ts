@@ -1,5 +1,4 @@
 import {
-  agentUnavailableReason,
   aiTaskPerformerOf,
   buildFlowSnapshot,
   domainError,
@@ -16,11 +15,11 @@ import {
   type IFlowRepository,
   type IFlowVersionRepository,
   type IMcpServerRepository,
-  type IRemoteAgentRepository,
   type FlowNode,
   type McpNodeConfig,
   type Result,
 } from "@wayfinder/domain";
+import { findCallableAgent, type AgentLookup } from "../../services/find-callable-agent";
 
 // An imported flow whose skills, MCP tools or agents did not resolve carries them on the
 // nodes that wanted them (ADR-049 §4). Publishing such a flow would put a step
@@ -57,7 +56,7 @@ export class PublishFlowVersion {
     private readonly flowVersions: IFlowVersionRepository,
     private readonly auditLogger: IAuditLogger,
     private readonly mcpServers: IMcpServerRepository,
-    private readonly agents: Pick<IRemoteAgentRepository, "findById">,
+    private readonly agentLookup: AgentLookup,
   ) {}
 
   async execute(input: PublishFlowVersionInput): Promise<Result<FlowVersion>> {
@@ -172,10 +171,9 @@ export class PublishFlowVersion {
       const performer = aiTaskPerformerOf(node.config as unknown as AiTaskNodeConfig);
       if (performer.kind !== "agent" || !performer.agentId) continue;
 
-      const agent = await this.agents.findById(performer.agentId);
-      if (agent.error) return agent;
-      const reason = agentUnavailableReason(agent.data);
-      if (reason) described.push(`${node.name} — ${reason}`);
+      const found = await findCallableAgent(this.agentLookup, performer.agentId);
+      if (found.error) return found;
+      if (found.data.unavailable) described.push(`${node.name} — ${found.data.unavailable}`);
     }
     return ok(described);
   }

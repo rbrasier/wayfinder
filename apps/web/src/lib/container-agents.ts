@@ -3,6 +3,7 @@ import {
   ConfirmAgentResult,
   DeleteRemoteAgent,
   DraftAgentResult,
+  IsFeatureEnabled,
   ListRemoteAgents,
   RegisterRemoteAgent,
   ReplyToAgent,
@@ -13,6 +14,7 @@ import {
   TestRemoteAgent,
   UpdateRemoteAgent,
   type AdvanceAgentTasksDependencies,
+  type AgentLookup,
   type SessionGraphDependencies,
 } from "@wayfinder/application";
 import {
@@ -26,6 +28,7 @@ import {
 } from "@wayfinder/adapters";
 import type {
   IAuditLogger,
+  IFeatureFlagRepository,
   ILanguageModel,
   ILogger,
   IReportingLineResolver,
@@ -37,6 +40,7 @@ import type {
 export interface AgentDependencies {
   db: ReturnType<typeof createDatabase>;
   encryption: SettingsEncryptionService;
+  featureFlags: IFeatureFlagRepository;
   unitOfWork: IUnitOfWork;
   languageModel: ILanguageModel;
   sessions: ISessionRepository;
@@ -54,6 +58,11 @@ export interface AgentDependencies {
 export const buildAgents = (deps: AgentDependencies) => {
   const remoteAgents = new DrizzleRemoteAgentRepository(deps.db, deps.encryption);
   const secrets = new DrizzleRemoteAgentSecretStore(deps.db, deps.encryption);
+  const isFeatureEnabled = new IsFeatureEnabled(deps.featureFlags);
+  const agentLookup: AgentLookup = {
+    agents: remoteAgents,
+    isAgentUseEnabled: () => isFeatureEnabled.execute("a2a_agents"),
+  };
   const agentTasks = new DrizzleAgentTaskRepository(deps.db);
   const client = new AuditingAgentClient(new A2aAgentClient(secrets), deps.auditLogger, deps.logger);
   const clock = { newId: () => globalThis.crypto.randomUUID(), now: () => new Date() };
@@ -62,17 +71,18 @@ export const buildAgents = (deps: AgentDependencies) => {
   return {
     startAgentTask: new StartAgentTask({
       unitOfWork: deps.unitOfWork,
-      agents: remoteAgents,
+      agentLookup,
       agentTasks,
       sessionStepOutputs: deps.sessionStepOutputs,
       languageModel: deps.languageModel,
       ...clock,
     }),
     services: {
+      agentLookup,
       buildAdvanceAgentTasks: (run: Pick<AdvanceAgentTasksDependencies, "continueRun" | "onChanged">) =>
         new AdvanceAgentTasks({
           agentTasks,
-          agents: remoteAgents,
+          agentLookup,
           client,
           sessions: deps.sessions,
           unitOfWork: deps.unitOfWork,
@@ -97,7 +107,7 @@ export const buildAgents = (deps: AgentDependencies) => {
       confirmAgentResult: new ConfirmAgentResult({ ...person, unitOfWork: deps.unitOfWork }),
       retryAgentTask: new RetryAgentTask({
         ...person,
-        agents: remoteAgents,
+        agentLookup,
         client,
         graph: deps.graph,
         unitOfWork: deps.unitOfWork,

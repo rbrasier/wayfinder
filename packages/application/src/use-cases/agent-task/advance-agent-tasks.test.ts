@@ -69,6 +69,58 @@ describe("AdvanceAgentTasks — sending", () => {
   });
 });
 
+describe("AdvanceAgentTasks — agents switched off", () => {
+  it("sends nothing and asks the reviewer", async () => {
+    const harness = buildAgentTaskHarness();
+    await harness.startStep();
+    harness.agentUse.enabled = ok(false);
+
+    await harness.advance.execute();
+
+    expect(harness.sent).toHaveLength(0);
+    expect(harness.latest()).toMatchObject({
+      state: "needs_result",
+      failureReason: expect.stringContaining("switched off"),
+    });
+  });
+
+  it("stops checking on a task the agent already has", async () => {
+    const harness = buildAgentTaskHarness();
+    await harness.reach(ok(reporting("working")));
+    harness.clock.now = new Date("2026-01-01T10:01:00Z");
+    harness.agentUse.enabled = ok(false);
+
+    await harness.advance.execute();
+
+    expect(harness.polled).toHaveLength(0);
+    expect(harness.latest().state).toBe("needs_result");
+  });
+
+  it("does not contact the agent to cancel a task whose run moved on", async () => {
+    const harness = buildAgentTaskHarness();
+    await harness.reach(ok(reporting("working")));
+    harness.clock.now = new Date("2026-01-01T10:01:00Z");
+    harness.updateSession({ status: "cancelled" });
+    harness.agentUse.enabled = ok(false);
+
+    await harness.advance.execute();
+
+    expect(harness.cancelled).toHaveLength(0);
+    expect(harness.latest().state).toBe("stopped");
+  });
+
+  it("leaves the task as it was when the switch cannot be read", async () => {
+    const harness = buildAgentTaskHarness();
+    await harness.startStep();
+    harness.agentUse.enabled = err(domainError("INFRA_FAILURE", "down"));
+
+    await harness.advance.execute();
+
+    expect(harness.sent).toHaveLength(0);
+    expect(harness.latest().state).toBe("queued");
+  });
+});
+
 describe("AdvanceAgentTasks — answers", () => {
   it("stores the agent's answer unchanged, credits it, and moves the run on", async () => {
     const harness = buildAgentTaskHarness();

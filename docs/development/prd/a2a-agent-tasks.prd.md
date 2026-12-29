@@ -114,7 +114,13 @@ migration.
 - [ ] The message sent holds only the instruction, the picked inputs and the
       expected output fields. An agent step cannot be saved with "everything the
       run knows".
-- [ ] Publishing is refused for a flow that names a disabled or missing agent.
+- [ ] On a new or upgraded install agents are off until an admin turns on
+      `a2a_agents`. While off, nothing about agents is offered to admins or authors
+      and no agent is contacted.
+- [ ] Switching `a2a_agents` off while a task waits sends the step to its reviewer,
+      who can still enter the result or stop the run.
+- [ ] Publishing is refused for a flow that names a disabled or missing agent, or
+      any agent while `a2a_agents` is off.
 - [ ] An external agent can be picked, published and called. The author sees an
       External badge, and the task, the stored result and the audit row all say it
       was external at the time.

@@ -57,6 +57,16 @@ to `external`, so an unlabelled agent is marked as the riskier kind.
 A **disabled** agent is refused at publish, when the step starts, and again before
 **every** message, because an admin may disable it while a task waits.
 
+The whole feature is behind the experimental flag **`a2a_agents`**, off by default
+(ADR-022; decided by the requester on 2026-12-29). The same check that refuses a
+disabled agent reads the flag first, so switching it off stops every message, poll,
+retry and cancel at once. A task already open goes to its reviewer, whose actions
+are not behind the flag, so no run is left stuck. Role scoping narrows who may
+author with agents; a published flow calls its agent whoever runs it. If the flag
+cannot be read, the task is left as it was and tried again.
+
+The flag does not cover MCP servers, which have their own (`mcp`).
+
 The same rule now applies to MCP servers. ADR-065's amendment already said
 `external-write` servers are usable, but the code still enforced ADR-062 §1. The
 code now follows ADR-065, and each MCP audit row records the server's class.

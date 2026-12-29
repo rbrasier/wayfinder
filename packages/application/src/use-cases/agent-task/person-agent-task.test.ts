@@ -153,6 +153,20 @@ describe("RetryAgentTask", () => {
   });
 });
 
+describe("while agents are switched off", () => {
+  it("refuses to ask the agent again, but still takes a person's result", async () => {
+    const { harness, task } = await failedTask();
+    harness.agentUse.enabled = ok(false);
+
+    const retried = await harness.retry.execute({ taskId: task.id, userId: reviewer });
+    const confirmed = await harness.confirm.execute({ taskId: task.id, userId: reviewer, values: { score: "1" } });
+
+    expect(retried.error?.message).toContain("switched off");
+    expect(confirmed.error).toBeUndefined();
+    expect(harness.latest().state).toBe("succeeded");
+  });
+});
+
 describe("StopAgentTask", () => {
   it("cancels the run; the worker then closes the task and tells the agent", async () => {
     const { harness, task } = await failedTask();

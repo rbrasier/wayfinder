@@ -2,7 +2,6 @@ import {
   agentAnswerText,
   agentRequestData,
   agentRequestText,
-  agentUnavailableReason,
   mapAgentAnswer,
   MAX_AGENT_ANSWER_CHARS,
   ok,
@@ -13,7 +12,6 @@ import {
   type IAgentTaskRepository,
   type ILogger,
   type IRemoteAgentClient,
-  type IRemoteAgentRepository,
   type IReportingLineResolver,
   type ISessionRepository,
   type IUnitOfWork,
@@ -23,6 +21,7 @@ import {
   type Result,
   type Session,
 } from "@wayfinder/domain";
+import { findCallableAgent, type AgentLookup } from "../../services/find-callable-agent";
 import { clearPendingExecution } from "../../services/pending-executions";
 import type { SessionGraphDependencies } from "../../services/resolve-session-graph";
 import type { IUnattendedIncidentNotifier } from "../notifications/notify-unattended-incident";
@@ -31,7 +30,7 @@ import { recordAgentResult } from "./record-agent-result";
 
 export interface AdvanceAgentTasksDependencies {
   agentTasks: IAgentTaskRepository;
-  agents: Pick<IRemoteAgentRepository, "findById">;
+  agentLookup: AgentLookup;
   client: IRemoteAgentClient;
   sessions: Pick<ISessionRepository, "findById" | "update">;
   unitOfWork: IUnitOfWork;
@@ -107,15 +106,15 @@ export class AdvanceAgentTasks {
     if (task.state === "sending") return this.askForResult(task, session, UNCERTAIN_SEND);
     if (task.state !== "queued" && task.state !== "working") return this.patch(task, {});
 
-    const agent = await this.findAgent(task);
-    if (agent.error) return agent;
-    const unavailable = agentUnavailableReason(agent.data);
-    if (unavailable || !agent.data) return this.askForResult(task, session, unavailable ?? "The agent was not found.");
+    const found = await findCallableAgent(this.dependencies.agentLookup, task.agentId);
+    if (found.error) return found;
+    const { agent, unavailable } = found.data;
+    if (!agent) return this.askForResult(task, session, unavailable);
     if (task.deadlineAt.getTime() <= this.dependencies.now().getTime()) {
-      await this.cancelRemote(task, agent.data);
+      await this.cancelRemote(task, agent);
       return this.askForResult(task, session, `${task.agentName} did not finish within the time limit.`);
     }
-    return task.state === "queued" ? this.send(task, session, agent.data) : this.poll(task, session, agent.data);
+    return task.state === "queued" ? this.send(task, session, agent) : this.poll(task, session, agent);
   }
 
   private async send(task: AgentTask, session: Session, agent: RemoteAgent): Promise<Result<unknown>> {
@@ -234,8 +233,8 @@ export class AdvanceAgentTasks {
 
   // The session was cancelled, finished or rewound while the agent worked.
   private async abandon(task: AgentTask, session: Session): Promise<Result<unknown>> {
-    const agent = await this.findAgent(task);
-    if (!agent.error && agent.data?.status === "active") await this.cancelRemote(task, agent.data);
+    const found = await findCallableAgent(this.dependencies.agentLookup, task.agentId);
+    if (found.data?.agent) await this.cancelRemote(task, found.data.agent);
     const stopped = await this.patch(task, {
       state: "stopped",
       finishedAt: this.dependencies.now(),
@@ -291,10 +290,6 @@ export class AdvanceAgentTasks {
     const updated = await this.dependencies.agentTasks.transition(task.id, from, { ...patch, claimedAt: null });
     if (updated.data && patch.state && patch.state !== task.state) this.dependencies.onChanged(task.sessionId);
     return updated;
-  }
-
-  private async findAgent(task: AgentTask): Promise<Result<RemoteAgent | null>> {
-    return task.agentId ? this.dependencies.agents.findById(task.agentId) : ok(null);
   }
 
   // Best-effort: Wayfinder has already stopped waiting, whatever the agent says.

@@ -1,3 +1,4 @@
+import { ok } from "@wayfinder/domain";
 import { describe, expect, it } from "vitest";
 import { buildAgentTaskHarness } from "./__fixtures__/agent-task-harness";
 
@@ -81,5 +82,21 @@ describe("StartAgentTask", () => {
     expect(started.error?.message).toContain(expected);
     expect(harness.agentTasks.rows.size).toBe(0);
     expect(harness.session().pendingExecutions).toEqual({});
+  });
+
+  it("refuses while agents are switched off, but still reports one that already finished", async () => {
+    const harness = buildAgentTaskHarness();
+    harness.agentUse.enabled = ok(false);
+
+    const refused = await harness.startStep();
+
+    expect(refused.error?.message).toContain("switched off");
+    expect(harness.agentTasks.rows.size).toBe(0);
+
+    harness.agentUse.enabled = ok(true);
+    await harness.startStep();
+    harness.agentTasks.add({ ...harness.latest(), state: "succeeded" });
+    harness.agentUse.enabled = ok(false);
+    expect((await harness.startStep()).data?.outcome).toBe("agent_finished");
   });
 });

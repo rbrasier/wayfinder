@@ -109,6 +109,8 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
     } as RemoteAgent | null,
   };
   const agents = { findById: async () => ok(agent.current) };
+  const agentUse: { enabled: Result<boolean> } = { enabled: ok(true) };
+  const agentLookup = { agents, isAgentUseEnabled: async () => agentUse.enabled };
   const sent: RemoteAgentMessage[] = [];
   const cancelled: string[] = [];
   const polled: string[] = [];
@@ -149,7 +151,7 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
   const useCases = {
     start: new StartAgentTask({
       unitOfWork,
-      agents,
+      agentLookup,
       agentTasks,
       sessionStepOutputs: stepOutputs,
       languageModel,
@@ -158,7 +160,7 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
     }),
     advance: new AdvanceAgentTasks({
       agentTasks,
-      agents,
+      agentLookup,
       client,
       sessions,
       unitOfWork,
@@ -182,7 +184,7 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
     reply: new ReplyToAgent(person),
     draft: new DraftAgentResult({ ...person, languageModel }),
     confirm: new ConfirmAgentResult({ ...person, unitOfWork }),
-    retry: new RetryAgentTask({ ...person, agents, client, graph, unitOfWork, newId }),
+    retry: new RetryAgentTask({ ...person, agentLookup, client, graph, unitOfWork, newId }),
     stop: new StopAgentTask(person),
   };
 
@@ -213,6 +215,7 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
     session: () => sessions.rows.get("session-1")!,
     updateSession: (patch: Partial<Session>) => sessions.add({ ...sessions.rows.get("session-1")!, ...patch }),
     agent,
+    agentUse,
     agentTasks,
     messages,
     stepOutputs,

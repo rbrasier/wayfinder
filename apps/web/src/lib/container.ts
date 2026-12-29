@@ -627,7 +627,7 @@ const build = () => {
     pdfRendering: signing.pdfRendering, decisionSigning: signing.decisionSigning,
   });
 
-  const automation = buildAutomation({ db, secretCipher: settingsEncryption, unitOfWork, logger, languageModel: llm, sessions, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });
+  const automation = buildAutomation({ db, secretCipher: settingsEncryption, featureFlags, unitOfWork, logger, languageModel: llm, sessions, sessionMessages, sessionStepOutputs, flows, flowNodes, flowEdges, flowVersions, approvals, confirmAndSend: approvalUseCases.confirmAndSend, reportingLineResolver, users, groups, objectStorage, emailSender, notificationLog, notificationConfig, auditLogger, loadAutomationConfig: () => runtimeConfig.getAutomationConfig() });
 
   return {
     env,
@@ -746,7 +746,7 @@ const build = () => {
       // resolution), heartbeat, release — so the stream route stops reaching
       // into the session/user repos directly for the lease.
       turnLease: new TurnLease(sessions, users),
-      publishFlowVersion: new PublishFlowVersion(flows, flowNodes, flowEdges, flowVersions, auditLogger, skillsAndMcp.repos.mcpServers, automation.repos.remoteAgents),
+      publishFlowVersion: new PublishFlowVersion(flows, flowNodes, flowEdges, flowVersions, auditLogger, skillsAndMcp.repos.mcpServers, automation.services.agentLookup),
       ...buildFlowPortability({ flows, flowNodes, flowEdges, objectStorage, auditLogger, skillsAndMcp, remoteAgents: automation.repos.remoteAgents }),
       listFlowVersions: new ListFlowVersions(flowVersions),
       getFlowVersion: new GetFlowVersion(flowVersions),

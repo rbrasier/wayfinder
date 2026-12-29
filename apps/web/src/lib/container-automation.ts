@@ -38,6 +38,7 @@ import type {
   IApprovalRepository,
   IAuditLogger,
   IEmailSender,
+  IFeatureFlagRepository,
   IFlowEdgeRepository,
   IFlowNodeRepository,
   IFlowRepository,
@@ -59,6 +60,7 @@ import { buildAgents } from "./container-agents";
 export interface AutomationDependencies {
   db: ReturnType<typeof createDatabase>;
   secretCipher: SettingsEncryptionService;
+  featureFlags: IFeatureFlagRepository;
   unitOfWork: IUnitOfWork;
   logger: ILogger;
   languageModel: ILanguageModel;
@@ -101,6 +103,7 @@ export const buildAutomation = (deps: AutomationDependencies) => {
   const agents = buildAgents({
     db: deps.db,
     encryption: deps.secretCipher,
+    featureFlags: deps.featureFlags,
     unitOfWork: deps.unitOfWork,
     languageModel: deps.languageModel,
     sessions: deps.sessions,

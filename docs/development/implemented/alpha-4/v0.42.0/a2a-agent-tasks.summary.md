@@ -26,12 +26,18 @@
 - **Export and import.** An agent travels as a named dependency, matched on import.
   The file format is version 2 only when a flow has one.
 
+- **Switch.** Everything to do with agents is behind the `a2a_agents` flag, off by
+  default, with no seeded row. While it is off the register is closed, authors cannot
+  pick an agent, publishing refuses a flow that uses one, and Wayfinder contacts no
+  agent. Tasks already open go to the person named on the step, who can still finish
+  them.
+
 ## Files
 
 | Layer | Main files |
 | ----- | ---------- |
 | Domain | `entities/remote-agent.ts`, `agent-task.ts`, `agent-answer.ts`; `suppliedBy` on step output fields; ports for agents and tasks |
-| Application | `use-cases/agent-task/*`, the agent register use cases, `RunAiTaskNode`, the unattended run driver, the publish gate, export and import |
+| Application | `use-cases/agent-task/*`, the agent register use cases, `services/find-callable-agent.ts` (the flag and agent check before every contact), `RunAiTaskNode`, the unattended run driver, the publish gate, export and import |
 | Adapters | `a2a/*` (client, guarded fetch, auditing wrapper), repositories, secret store, retention |
 | Web | `/admin/agents`, `routers/agent.ts`, `routers/agent-task.ts`, `lib/automation/agent-tasks.ts`, the AI task editor, `chat/agent-task-panel.tsx` |
 
@@ -62,6 +68,7 @@ by hand against Postgres 16: 16 workers, 40 rounds, no task claimed twice.
 
 ## Changes from the approved plan
 
+- The feature has its own flag, off by default. The plan had none.
 - External agents and external MCP servers are allowed, as the requester asked at
   build time. The plan had internal agents only.
 - A chat whose first step runs by itself now starts that step when the chat is

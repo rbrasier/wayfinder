@@ -32,8 +32,19 @@ const task = (overrides: Partial<AgentTask> = {}): AgentTask =>
     ...overrides,
   }) as AgentTask;
 
-const setUp = (userId: string, current: AgentTask | null, canRead = true) => {
+interface SetUpOptions {
+  canRead?: boolean;
+  agentsSwitchedOn?: boolean;
+  isAdmin?: boolean;
+}
+
+const setUp = (
+  userId: string,
+  current: AgentTask | null,
+  { canRead = true, agentsSwitchedOn = true, isAdmin = false }: SetUpOptions = {},
+) => {
   const publish = vi.fn(async () => undefined);
+  const testRemoteAgent = { execute: vi.fn(async () => ok({ name: "", description: "", skills: [] })) };
   const replyToAgent = { execute: vi.fn(async () => ok(task({ state: "queued" }))) };
   const retryAgentTask = { execute: vi.fn(async () => ok(task({ id: "new-attempt", state: "queued" }))) };
   const confirmAgentResult = { execute: vi.fn(async () => err(domainError("FORBIDDEN", "This task is waiting for someone else."))) };
@@ -51,6 +62,11 @@ const setUp = (userId: string, current: AgentTask | null, canRead = true) => {
       resolveSessionAccess: {
         execute: async () => (canRead ? ok({ canSend: false, readOnly: true }) : err(domainError("FORBIDDEN", "no"))),
       },
+      isFeatureEnabled: { execute: async (key: string) => ok(key === "a2a_agents" && agentsSwitchedOn) },
+      isFeatureEnabledForUser: {
+        execute: async (_userId: string, key: string) => ok(key === "a2a_agents" && agentsSwitchedOn),
+      },
+      testRemoteAgent,
       listRemoteAgents: {
         execute: async () =>
           ok([{ id: "agent-1", label: "Fraud check", description: null, classification: "external", cardUrl: "https://agent.test", oauth: { clientId: "secret-ish" } }]),
@@ -66,11 +82,11 @@ const setUp = (userId: string, current: AgentTask | null, canRead = true) => {
     authSessionId: null,
     impersonatorId: null,
     impersonationCookie: null,
-    isAdmin: false,
+    isAdmin,
     permissions: new Set(),
     headers: new Headers(),
   } satisfies TrpcContext);
-  return { caller, publish, replyToAgent, retryAgentTask };
+  return { caller, publish, replyToAgent, retryAgentTask, testRemoteAgent };
 };
 
 describe("agentTask.current", () => {
@@ -99,7 +115,7 @@ describe("agentTask.current", () => {
   });
 
   it("refuses someone who may not read the chat", async () => {
-    await expect(setUp("stranger", task(), false).caller.agentTask.current({ sessionId: SESSION })).rejects.toMatchObject({
+    await expect(setUp("stranger", task(), { canRead: false }).caller.agentTask.current({ sessionId: SESSION })).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
   });
@@ -137,5 +153,31 @@ describe("agent.listForAuthors", () => {
     const agents = await setUp("author", null).caller.agent.listForAuthors();
 
     expect(agents).toEqual([{ id: "agent-1", label: "Fraud check", description: null, classification: "external" }]);
+  });
+});
+
+describe("while a2a_agents is switched off", () => {
+  it("closes the register to admins and never contacts an agent", async () => {
+    const { caller, testRemoteAgent } = setUp("admin", null, { isAdmin: true, agentsSwitchedOn: false });
+
+    await expect(caller.agent.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.agent.test({ id: TASK })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(testRemoteAgent.execute).not.toHaveBeenCalled();
+  });
+
+  it("opens the register to admins once switched on", async () => {
+    await expect(setUp("admin", null, { isAdmin: true }).caller.agent.list()).resolves.toHaveLength(1);
+  });
+
+  it("offers authors no agents", async () => {
+    expect(await setUp("author", null, { agentsSwitchedOn: false }).caller.agent.listForAuthors()).toEqual([]);
+  });
+
+  it("still lets the person needed deal with a task already open", async () => {
+    const { caller, retryAgentTask } = setUp("reviewer", task(), { agentsSwitchedOn: false });
+
+    expect(await caller.agentTask.current({ sessionId: SESSION })).toMatchObject({ isViewer: true });
+    await caller.agentTask.retry({ taskId: TASK });
+    expect(retryAgentTask.execute).toHaveBeenCalled();
   });
 });
