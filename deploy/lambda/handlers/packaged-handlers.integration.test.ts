@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startSecretsManager, type SecretsManagerStub } from "../test-fixtures/secrets-manager.js";
 import { synthStack, type SynthesisedStack } from "../test-fixtures/synth-stack.js";
@@ -11,8 +12,10 @@ import { synthStack, type SynthesisedStack } from "../test-fixtures/synth-stack.
 const databaseUrl =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/wayfinder_lambda_test";
 
+const sql = postgres(databaseUrl, { max: 1 });
+
 let stack: SynthesisedStack;
-let secretsManager: SecretsManagerStub;
+let secretsManager: SecretsManagerStub | undefined;
 
 beforeAll(async () => {
   stack = synthStack();
@@ -21,7 +24,10 @@ beforeAll(async () => {
   });
 });
 
-afterAll(() => secretsManager.close());
+afterAll(async () => {
+  secretsManager?.close();
+  await sql.end();
+});
 
 const invoke = async (functionName: string, event: unknown = {}): Promise<unknown> => {
   const directory = stack.bundleOf(functionName);
@@ -34,7 +40,7 @@ const invoke = async (functionName: string, event: unknown = {}): Promise<unknow
     // Lambda starts a function in its own directory, with only its own variables.
     cwd: directory,
     env: {
-      ...secretsManager.environment,
+      ...secretsManager?.environment,
       NODE_ENV: "production",
       APPLICATION_SECRET_ARN: "arn:app",
       // The test database has no TLS, which a built address always asks for.
@@ -55,8 +61,14 @@ describe("packaged handlers", () => {
     ["ExtractionTickFunction", "extraction_worker"],
     ["McpCallTickFunction", "mcp_call_worker"],
     ["RetentionTickFunction", "retention_worker"],
-  ])("ticks %s", async (functionName, job) => {
+  ])("ticks %s, and the database records it", async (functionName, job) => {
+    await sql`delete from job_registry where name = ${job}`;
+
     expect(await invoke(functionName)).toEqual({ job, ticked: true });
+
+    // A worker logs a failure rather than throwing, so its answer alone proves little.
+    const [row] = await sql`select last_run_at, last_error from job_registry where name = ${job}`;
+    expect(row).toMatchObject({ last_run_at: expect.any(Date), last_error: null });
   });
 
   it("answers a Function URL request", async () => {

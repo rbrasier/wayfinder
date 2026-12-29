@@ -14,8 +14,8 @@ const probe = join(dirname(fileURLToPath(import.meta.url)), "..", "test-fixtures
 const databaseUrl =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/wayfinder_lambda_test";
 
-let secretsManager: SecretsManagerStub;
-let workspace: string;
+let secretsManager: SecretsManagerStub | undefined;
+let workspace: string | undefined;
 let result: Record<string, unknown>;
 
 beforeAll(async () => {
@@ -62,8 +62,8 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  secretsManager.close();
-  rmSync(workspace, { recursive: true, force: true });
+  secretsManager?.close();
+  if (workspace) rmSync(workspace, { recursive: true, force: true });
 });
 
 describe("web function bundle", () => {
