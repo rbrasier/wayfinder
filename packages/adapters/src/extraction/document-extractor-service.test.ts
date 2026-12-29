@@ -206,10 +206,33 @@ describe("DocumentExtractorService.extract — unsupported type", () => {
   });
 });
 
-// ── PDF extraction (integration-style, skipped in unit context) ─────────────
-// PDF extraction uses pdfjs-dist which requires a real PDF buffer.
-// Covered by the acceptance criteria test run against actual uploaded files.
-// Unit tests for PDF rely on checking error handling for invalid buffers.
+// ── PDF extraction ──────────────────────────────────────────────────────────
+
+// One page holding one line. pdf.js rebuilds the cross-reference table it lacks.
+const onePagePdf = (text: string): Buffer => {
+  const stream = `BT /F1 12 Tf 72 760 Td (${text}) Tj ET`;
+  return Buffer.from(
+    [
+      "%PDF-1.7",
+      "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+      "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+      "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >> endobj",
+      `4 0 obj << /Length ${stream.length} >>\nstream\n${stream}\nendstream endobj`,
+      "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+      "trailer << /Size 6 /Root 1 0 R >>",
+      "%%EOF",
+    ].join("\n"),
+    "latin1",
+  );
+};
+
+describe("DocumentExtractorService.extract — PDF", () => {
+  it("reads the text layer", async () => {
+    const service = new DocumentExtractorService(makeDocGenerator(""));
+    const result = await service.extract({ buffer: onePagePdf("Quarterly supplier review"), mimeType: PDF_MIME });
+    expect(result.data).toContain("Quarterly supplier review");
+  });
+});
 
 describe("DocumentExtractorService.extract — PDF error path", () => {
   it("returns error when PDF buffer is invalid", async () => {

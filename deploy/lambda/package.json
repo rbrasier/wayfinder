@@ -10,10 +10,11 @@
     "test": "vitest run",
     "audit": "npm audit --audit-level=high",
     "cdk": "cdk",
-    "build:web": "cd ../../apps/web && npx open-next build",
+    "build:web": "(cd ../../apps/web && open-next build --config-path ../../deploy/lambda/open-next.config.ts) && tsx infra/build-web-entry.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.1199.0",
     "@codegenie/serverless-express": "^4.17.1",
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1"
@@ -24,6 +25,7 @@
     "@types/aws-lambda": "^8.10.163",
     "@types/node": "^22.0.0",
     "aws-cdk": "^2.1029.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
     "postgres": "^3.4.9",
     "tsx": "^4.19.0",

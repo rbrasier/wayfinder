@@ -26,6 +26,8 @@
   "include": [
     "handlers/**/*.ts",
     "infra/**/*.ts",
+    "test-fixtures/**/*.ts",
+    "open-next.config.ts",
     "../../apps/api/src/types/express.d.ts"
   ]
 }
