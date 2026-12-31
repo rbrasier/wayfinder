@@ -1,7 +1,7 @@
 import PizZip from "pizzip";
 import { domainError, err, ok } from "@wayfinder/domain";
 import type { IDocumentExtractor, IDocumentGenerator, Result } from "@wayfinder/domain";
-import { PDFParse } from "pdf-parse";
+import type { PDFParse } from "pdf-parse";
 import { listSheets, readSharedStrings, readSheet } from "../spreadsheets/xlsx-workbook";
 import { DOCX_MIME, PDF_MIME, sniffMimeType, XLSX_MIME } from "./mime-sniff";
 
@@ -95,6 +95,9 @@ export class DocumentExtractorService implements IDocumentExtractor {
   private async extractPdf(buffer: Buffer): Promise<Result<string>> {
     let parser: PDFParse | null = null;
     try {
+      // Loaded only for a PDF: importing it needs a native library that Lambda does not
+      // have, and must not stop the rest of the application from starting there.
+      const { PDFParse } = await import("pdf-parse");
       parser = new PDFParse({ data: buffer });
       const result = await parser.getText();
       return ok(result.text ?? "");

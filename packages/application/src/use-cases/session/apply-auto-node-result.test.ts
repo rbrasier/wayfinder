@@ -445,4 +445,94 @@ describe("ApplyAutoNodeResult", () => {
     expect(result.data?.applied).toBe(true);
     expect(stepOutputs.create).toHaveBeenCalled();
   });
+
+  describe("in an unattended run", () => {
+    const watchRun = (overrides: Partial<Session> = {}): Session => ({
+      ...makeSession(pending()),
+      origin: "watch",
+      ...overrides,
+    });
+    const apply = async (
+      session: Session,
+      edges: FlowEdge[],
+      outcome: { status: "completed" | "failed"; message?: string },
+    ) => {
+      const { repo: sessions, updates } = makeSessions(session);
+      const incidents = { execute: vi.fn().mockResolvedValue(ok(null)) };
+      const useCase = new ApplyAutoNodeResult(
+        sessions,
+        makeNodes(),
+        makeEdges(edges),
+        makeStepOutputs(),
+        undefined,
+        undefined,
+        incidents,
+      );
+      const result = await useCase.execute({
+        sessionId: "sess-1",
+        correlationId: "corr-1",
+        nodeId: "node-1",
+        data: { vendor: "Acme" },
+        ...outcome,
+      });
+      return { result, update: updates[0]!, incidents };
+    };
+    const fork = [edge("node-1", "node-2"), edge("node-1", "node-3")];
+
+    it("records a failed step on the run and tells its owner, so the sweep does not run it again", async () => {
+      const { result, update, incidents } = await apply(watchRun(), [edge("node-1", "node-2")], {
+        status: "failed",
+        message: "vendor service unavailable",
+      });
+
+      expect(result.data).toEqual({ applied: true, advanced: false });
+      expect(update.pendingExecutions).toEqual({});
+      expect(update.runError).toMatchObject({
+        nodeId: "node-1",
+        code: "step_failed",
+        message: "vendor service unavailable",
+      });
+      expect(incidents.execute).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          kind: "run_failed",
+          stepName: "Vendor lookup",
+          reason: "vendor service unavailable",
+          incidentId: (update.runError as { incidentId: string }).incidentId,
+        }),
+      );
+    });
+
+    it("parks at a fork for a person to choose the branch, so the sweep does not run it again", async () => {
+      const { update, incidents } = await apply(watchRun(), fork, { status: "completed" });
+
+      expect(update).toMatchObject({ pendingExecutions: {}, awaitingConfirmationNodeId: "node-1" });
+      expect(incidents.execute).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ kind: "awaiting_person", nodeId: "node-1", stepName: "Vendor lookup" }),
+      );
+    });
+
+    it("leaves a run that has since moved to another step alone", async () => {
+      const moved = watchRun({ currentNodeId: "node-9" });
+
+      const failed = await apply(moved, fork, { status: "failed" });
+      const forked = await apply(moved, fork, { status: "completed" });
+
+      expect(failed.update).not.toHaveProperty("runError");
+      expect(forked.update).not.toHaveProperty("awaitingConfirmationNodeId");
+      expect(failed.incidents.execute).not.toHaveBeenCalled();
+      expect(forked.incidents.execute).not.toHaveBeenCalled();
+    });
+
+    it("parks a chat at a fork too, but alerts nobody and records no run failure for it", async () => {
+      const chat = makeSession(pending());
+
+      const forked = await apply(chat, fork, { status: "completed" });
+      const failed = await apply(chat, fork, { status: "failed" });
+
+      expect(forked.update.awaitingConfirmationNodeId).toBe("node-1");
+      expect(failed.update).not.toHaveProperty("runError");
+      expect(forked.incidents.execute).not.toHaveBeenCalled();
+      expect(failed.incidents.execute).not.toHaveBeenCalled();
+    });
+  });
 });

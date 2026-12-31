@@ -31,6 +31,11 @@ export interface ScheduleNodeEventInput {
   contextDocs?: FlowContextDoc[];
 }
 
+const triggerInputDate = (session: Session, inputKey: string): string => {
+  const value = session.triggerPayload?.inputs[inputKey];
+  return typeof value === "string" ? value : "";
+};
+
 const resolveAnchor = (
   config: ScheduledNodeConfig,
   input: ScheduleNodeEventInput,
@@ -56,7 +61,9 @@ const resolveAnchor = (
         ? source.value
         : source.kind === "step_field"
           ? lookupStepField(input.priorStepOutputs ?? [], source.nodeId, source.fieldKey)
-          : "";
+          : source.kind === "trigger_input"
+            ? triggerInputDate(input.session, source.inputKey)
+            : "";
     if (raw.trim() === "") {
       return err(domainError("VALIDATION_FAILED", "step_field anchor resolved to no value."));
     }
@@ -151,8 +158,7 @@ export class ScheduleNodeEvent {
     if (source.kind === "literal") return ok(source.value);
     if (source.kind === "none") return ok("");
     if (source.kind === "trigger_input") {
-      const value = input.session.triggerPayload?.inputs[source.inputKey];
-      return ok(typeof value === "string" ? value : "");
+      return ok(triggerInputDate(input.session, source.inputKey));
     }
     return ok(lookupStepField(input.priorStepOutputs ?? [], source.nodeId, source.fieldKey));
   }

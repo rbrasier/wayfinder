@@ -1,41 +1,125 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { App, assertions } from "aws-cdk-lib";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-import { WayfinderLambdaStack } from "./wayfinder-lambda-stack";
+import { assertions } from "aws-cdk-lib";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { build } from "esbuild";
+import { openNextFixture, secretArn, synthStack } from "../test-fixtures/synth-stack";
+import { REQUIRE_BANNER } from "./wayfinder-lambda-stack";
 
-const fixtures = join(dirname(fileURLToPath(import.meta.url)), "..", "test-fixtures", "open-next");
-const arn = (name: string) => `arn:aws:secretsmanager:eu-west-2:123456789012:secret:${name}-AbCdEf`;
+const functionNames = [
+  "ApiFunction",
+  "MigrateFunction",
+  "ExtractionTickFunction",
+  "McpCallTickFunction",
+  "RetentionTickFunction",
+];
+const secretNames = ["db", "app", "listen", "tick"];
 
-// Synthesised once and shared. Every synth bundles four functions with esbuild,
+// Synthesised once and shared. Every synth bundles every handler with esbuild,
 // which is seconds of work — and worth paying once, because it proves the
 // handlers actually bundle (the failure mode a deploy would otherwise find
 // first). Asserting against the finished template is free.
 let template: assertions.Template;
+let bundleOf: (functionName: string) => string;
 
 beforeAll(() => {
-  template = synth();
+  ({ template, bundleOf } = synthStack());
 }, 120_000);
 
-const synth = () => {
-  const app = new App();
-  const stack = new WayfinderLambdaStack(app, "TestStack", {
-    env: { account: "123456789012", region: "eu-west-2" },
-    vpcId: "vpc-12345678",
-    databaseSecretArn: arn("db"),
-    databaseInstanceIdentifier: "wayfinder-db",
-    databaseEndpointAddress: "wayfinder-db.abc123.eu-west-2.rds.amazonaws.com",
-    databaseListenUrlSecretArn: arn("listen"),
-    documentsBucketName: "wayfinder-documents",
-    applicationSecretArn: arn("app"),
-    schedulerTickSecretArn: arn("tick"),
-    publicBaseUrl: "https://wayfinder.example.com",
-    openNextOutputDirectory: fixtures,
-  });
-  return assertions.Template.fromStack(stack);
-};
+// A new process each time: the bundles sit in a temporary directory, so nothing
+// they left out can be found in this repository's node_modules.
+const runModule = (script: string): string =>
+  execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+  }).trim();
 
 describe("WayfinderLambdaStack", () => {
+  it("bundles handlers that load, which bundling without an error does not prove", () => {
+    for (const functionName of functionNames) {
+      const url = JSON.stringify(pathToFileURL(join(bundleOf(functionName), "index.mjs")).href);
+      const loaded = runModule(
+        `const { handler } = await import(${url}); console.log(typeof handler); process.exit(0);`,
+      );
+      expect(loaded, functionName).toBe("function");
+    }
+  }, 60_000);
+
+  it("ships what a function needs to read a PDF, without the native library", async () => {
+    const probe = join(bundleOf("ExtractionTickFunction"), "pdf-probe.mjs");
+    await build({
+      entryPoints: [join(openNextFixture, "..", "pdf-probe.ts")],
+      outfile: probe,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      external: ["@huggingface/transformers", "onnxruntime-node"],
+      banner: { js: REQUIRE_BANNER },
+    });
+
+    const output = runModule(`await import(${JSON.stringify(pathToFileURL(probe).href)});`);
+
+    expect(output).toContain("text: Quarterly supplier review");
+    expect(output).toContain("anchor: 1");
+  }, 60_000);
+
+  const resourceNamed = (type: string, prefix: string) => {
+    const found = Object.entries(template.findResources(type)).filter(([id]) => id.startsWith(prefix));
+    expect(found, `${type} ${prefix}`).toHaveLength(1);
+    return found[0]?.[1].Properties;
+  };
+
+  const secretsReadableBy = (functionName: string): string[] => {
+    const policy = JSON.stringify(resourceNamed("AWS::IAM::Policy", `${functionName}ServiceRole`).PolicyDocument);
+    return secretNames.filter((name) => policy.includes(secretArn(name)));
+  };
+
+  const environmentOf = (functionName: string) =>
+    resourceNamed("AWS::Lambda::Function", functionName).Environment.Variables;
+
+  const arnsGivenTo = (functionName: string): string[] => {
+    const values = Object.values(environmentOf(functionName));
+    return secretNames.filter((name) => values.includes(secretArn(name)));
+  };
+
+  it.each([
+    ["WebFunction", ["db", "app", "listen", "tick"]],
+    ["ApiFunction", ["db", "app"]],
+    ["ExtractionTickFunction", ["db", "app"]],
+    ["McpCallTickFunction", ["db", "app"]],
+    ["RetentionTickFunction", ["db", "app"]],
+    ["MigrateFunction", ["db"]],
+  ])("tells %s which secrets to read, and lets it read exactly those", (functionName, expected) => {
+    expect(arnsGivenTo(functionName)).toEqual(expected);
+    expect(secretsReadableBy(functionName)).toEqual(expected);
+  });
+
+  it("puts no secret's value in a function's configuration, where anyone who can view it could read it", () => {
+    const functions = JSON.stringify(template.findResources("AWS::Lambda::Function"));
+
+    expect(functions).not.toContain("{{resolve:secretsmanager");
+  });
+
+  it("sends every function to the proxy except migrate, whose DDL needs a direct connection", () => {
+    const direct = "wayfinder-db.abc123.eu-west-2.rds.amazonaws.com";
+    const proxied = ["WebFunction", "ApiFunction", "ExtractionTickFunction", "McpCallTickFunction", "RetentionTickFunction"];
+
+    for (const name of proxied) {
+      expect(JSON.stringify(environmentOf(name).DATABASE_HOST), name).toContain("DatabaseProxy");
+    }
+    expect(environmentOf("MigrateFunction").DATABASE_HOST).toBe(direct);
+  });
+
+  it("starts the web function through the entry that reads its secrets first", () => {
+    expect(resourceNamed("AWS::Lambda::Function", "WebFunction").Handler).toBe("wayfinder.handler");
+  });
+
+  it("names the security group the database has to let in", () => {
+    template.hasOutput("FunctionSecurityGroupId", {});
+  });
+
   it("streams the web function's responses, because a turn runs to ~300s", () => {
     template.hasResourceProperties("AWS::Lambda::Url", { InvokeMode: "RESPONSE_STREAM" });
   });
@@ -43,17 +127,8 @@ describe("WayfinderLambdaStack", () => {
   it("gives the web function room for a full turn", () => {
     template.hasResourceProperties("AWS::Lambda::Function", {
       Timeout: 300,
-      Handler: "index.handler",
+      Handler: "wayfinder.handler",
     });
-  });
-
-  it("points the session event bus at the direct endpoint, not the proxy", () => {
-    const functions = template.findResources("AWS::Lambda::Function");
-    const web = Object.values(functions).find(
-      (fn) => fn.Properties?.Environment?.Variables?.DATABASE_LISTEN_URL_SECRET_ARN !== undefined,
-    );
-
-    expect(web, "no function carries the LISTEN URL — SSE would use the proxy").toBeDefined();
   });
 
   it("configures every function for real S3 rather than MinIO's path style", () => {
@@ -117,13 +192,6 @@ describe("WayfinderLambdaStack", () => {
       AuthorizationType: "API_KEY",
       AuthParameters: { ApiKeyAuthParameters: { ApiKeyName: "x-scheduler-secret" } },
     });
-  });
-
-  it("gives the migrate function a direct connection, since DDL cannot go through a transaction-mode proxy", () => {
-    const functions = template.findResources("AWS::Lambda::Function");
-    const migrate = Object.values(functions).find((fn) => fn.Properties?.Timeout === 600);
-
-    expect(migrate, "no function has the migrate timeout").toBeDefined();
   });
 
   it("serves built assets from S3, not from the function", () => {

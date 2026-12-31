@@ -302,6 +302,20 @@ describe("ScheduleNodeEvent", () => {
     expect(repo.created?.payload).toMatchObject({ anchorAt: "2026-05-01T00:00:00.000Z" });
   });
 
+  it("anchors to a date from the input that started an unattended run", async () => {
+    const result = await new ScheduleNodeEvent(makeRepo(), fixedClock).execute({
+      session: makeSession({ triggerPayload: { inputs: { due: "2027-03-01T00:00:00.000Z" }, raw: {} } }),
+      node: makeNode({
+        kind: "relative",
+        spec: "7d",
+        anchor: "step_field",
+        anchorSource: { kind: "trigger_input", inputKey: "due" },
+      }),
+    });
+
+    expect(result.data?.nextFireAt.toISOString()).toBe("2027-03-08T00:00:00.000Z");
+  });
+
   it("resolves a `step_field` anchor from a prior step output date", async () => {
     const repo = makeRepo();
     const useCase = new ScheduleNodeEvent(repo, fixedClock);
