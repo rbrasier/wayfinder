@@ -5,7 +5,7 @@
 - Fix #122 (`hono`) and #123 (`minimatch` in the workspace) completely.
 - Fix #124 (`minimatch` in `deploy/lambda`) as far as possible. One copy is bundled inside `aws-cdk-lib`, whose latest release still ships a vulnerable version, so it is recorded as an exception and **#124 stays open**.
 - Also fix a high `js-yaml` advisory that both lockfile audits report.
-- Regression test first. No e2e spec. PATCH bump to 0.41.30, into `release/alpha-3`.
+- Regression test first. No e2e spec. PATCH bump to 0.41.31 (0.41.30 was taken by another fix while this PR was open), into `release/alpha-3`.
 
 Out of scope: moving `aws-cdk-lib` either way. 2.277.0, which `npm audit` suggests, bundles `minimatch` 10.2.6 and brings back GHSA-g3hv-75wg-m249. 2.280.1 bundles 11.0.22, which is still vulnerable.
 
