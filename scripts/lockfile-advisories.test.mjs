@@ -29,26 +29,50 @@ const advisoryFloors = [
   { advisory: "GHSA-rfgr-cjwv-66j6", packageName: "semver", from: "7.0.0", fixed: "7.8.6" },
   { advisory: "GHSA-6jpm-p5cq-9q44", packageName: "terser", from: "5.0.0", fixed: "5.51.3" },
   { advisory: "GHSA-q747-mqgr-4gh7", packageName: "better-auth", from: "0.4.12", fixed: "1.7.16" },
+  { advisory: "GHSA-fchq-xxfc-3c5m", packageName: "hono", from: "0.0.0", fixed: "4.13.26" },
+  { advisory: "GHSA-p9q2-3w37-w9wr", packageName: "minimatch", from: "11.0.0", fixed: "11.0.25" },
+  { advisory: "GHSA-69rp-mmxg-f33g", packageName: "@isaacs/nonrecursive-glob-match", from: "1.0.1", fixed: "1.1.11" },
+  { advisory: "GHSA-2xrw-5p2q-h55j", packageName: "js-yaml", from: "3.0.0", fixed: "3.15.3" },
+  { advisory: "GHSA-2xrw-5p2q-h55j", packageName: "js-yaml", from: "4.0.0", fixed: "4.3.3" },
 ];
+
+// aws-cdk-lib bundles these, and its latest release (2.280.1) still bundles
+// vulnerable copies. Only the named advisory at the named path is exempt, and a
+// test below fails once the bundled copy is patched, so the entry gets removed.
+const unfixableBundledCopies = [
+  { advisory: "GHSA-p9q2-3w37-w9wr", path: "node_modules/aws-cdk-lib/node_modules/minimatch" },
+  {
+    advisory: "GHSA-69rp-mmxg-f33g",
+    path: "node_modules/aws-cdk-lib/node_modules/@isaacs/nonrecursive-glob-match",
+  },
+];
+
+const isBelowFloor = (version, floor) =>
+  compareVersions(version, floor.from) >= 0 && compareVersions(version, floor.fixed) < 0;
 
 const vulnerableVersions = (resolved) =>
   advisoryFloors.flatMap((floor) =>
     (resolved[floor.packageName] ?? [])
-      .filter((version) => compareVersions(version, floor.from) >= 0 && compareVersions(version, floor.fixed) < 0)
+      .filter((version) => isBelowFloor(version, floor))
       .map((version) => `${floor.packageName}@${version} (${floor.advisory}, fixed in ${floor.fixed})`),
   );
 
+const packageNameAt = (path) => path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
+
 // Bundled copies (inBundle) are checked too: npm overrides cannot reach them, so
 // the fix for one is a release of the bundling package, and this keeps that honest.
-const npmLockfileVersions = (lockfile) => {
-  const resolved = {};
-  for (const [path, entry] of Object.entries(lockfile.packages ?? {})) {
-    if (!path) continue;
-    const packageName = path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
-    (resolved[packageName] ??= []).push(entry.version);
-  }
-  return resolved;
-};
+const vulnerableNpmEntries = (lockfile) =>
+  Object.entries(lockfile.packages ?? {}).flatMap(([path, entry]) =>
+    advisoryFloors
+      .filter((floor) => floor.packageName === packageNameAt(path) && isBelowFloor(entry.version, floor))
+      .map((floor) => ({ path, version: entry.version, advisory: floor.advisory, fixed: floor.fixed })),
+  );
+
+const isExempt = (finding) =>
+  unfixableBundledCopies.some((copy) => copy.path === finding.path && copy.advisory === finding.advisory);
+
+const readLambdaLockfile = () =>
+  JSON.parse(readFileSync(new URL("deploy/lambda/package-lock.json", rootDirectory), "utf8"));
 
 describe("lockfile advisory floors", () => {
   it("pnpm-lock.yaml resolves no version below an advisory floor", () => {
@@ -58,9 +82,21 @@ describe("lockfile advisory floors", () => {
   });
 
   it("deploy/lambda/package-lock.json resolves no version below an advisory floor, bundled copies included", () => {
-    const lockfile = JSON.parse(readFileSync(new URL("deploy/lambda/package-lock.json", rootDirectory), "utf8"));
+    const findings = vulnerableNpmEntries(readLambdaLockfile());
 
-    assert.deepEqual(vulnerableVersions(npmLockfileVersions(lockfile)), []);
+    assert.deepEqual(findings.filter((finding) => !isExempt(finding)), []);
+  });
+
+  it("exempts only bundled copies that are still vulnerable", () => {
+    const lockfile = readLambdaLockfile();
+    const findings = vulnerableNpmEntries(lockfile);
+    const staleExemptions = unfixableBundledCopies.filter(
+      (copy) =>
+        !lockfile.packages[copy.path]?.inBundle ||
+        !findings.some((finding) => finding.path === copy.path && finding.advisory === copy.advisory),
+    );
+
+    assert.deepEqual(staleExemptions, []);
   });
 
   it("ignores minimatch lines that predate the vulnerable preprocessing", () => {
