@@ -35,9 +35,10 @@
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": ">=11.0.8 <12"
+      "minimatch": ">=11.0.25 <12"
     },
     "cross-spawn": ">=7.1.0 <8",
+    "js-yaml": ">=4.3.3 <5",
     "terser": ">=5.51.3 <6",
     "vite": ">=8.3.7 <9"
   }
