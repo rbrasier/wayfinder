@@ -7,7 +7,9 @@ move between them.
 
 **Read this before you choose it.** The container path in `setup-aws.md` is the
 tested reference deployment — it is what CI builds and smoke-tests on every pull
-request. This one is additive (ADR-056). Choose it when the duty cycle makes a
+request. This one is additive (ADR-056). CI builds and runs its functions too, but
+**no release has yet been verified in a real AWS account**, so prove it in a test
+account first. Choose it when the duty cycle makes a
 24/7 Fargate pair poor value: a pilot, a demonstration tenant, an organisation
 running a handful of sessions a week. Do not choose it if you need air-gapped or
 local-model embeddings, which are not available here at all — see §7.
@@ -68,7 +70,8 @@ your secrets — those outlive any one deployment.
 
 ### RDS with pgvector
 
-Create a PostgreSQL 16 instance as in [`setup-aws.md` §3](setup-aws.md), then
+Create a PostgreSQL 16 instance as in [`setup-aws.md` §3](setup-aws.md). Its
+database must be named `wayfinder`: the functions connect to that name. Then
 enable the extension:
 
 ```sql
@@ -90,9 +93,25 @@ access is not sufficient on its own.
 
 ### Secrets Manager
 
-Create secrets for the database credentials, the direct `LISTEN` URL, the
-scheduler tick secret, and the application secrets (`BETTER_AUTH_SECRET`,
-`SETTINGS_ENCRYPTION_KEY`, provider API keys). The stack reads their ARNs.
+Create four secrets. The stack is given their ARNs, and each function reads the
+ones it needs as it starts, so no value appears in a function's configuration.
+
+| Secret | What it holds |
+|---|---|
+| Database | JSON with `username` and `password`. The secret RDS creates for you already has this shape. RDS Proxy uses it too |
+| `LISTEN` URL | Plain text: the whole direct connection string, e.g. `postgresql://user:password@instance-endpoint:5432/wayfinder?sslmode=require`. Percent-encode special characters in the password |
+| Scheduler tick | Plain text: the value itself, e.g. from `openssl rand -hex 32` |
+| Application | JSON whose names are environment variables: `BETTER_AUTH_SECRET` and `SETTINGS_ENCRYPTION_KEY` are required. Add provider API keys, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` and any other setting from [`setup-aws.md` §6](setup-aws.md) here |
+
+A variable set on the function itself wins over the same name in the application
+secret. That includes the ones the stack sets (§4).
+
+**After changing a secret, redeploy or update the functions.** A running function
+keeps the values it started with, so until every instance has been replaced some
+use the old value and some the new.
+
+The functions run in the VPC's private subnets, which need a NAT gateway: they call
+Secrets Manager and your AI provider.
 
 ### The always-on SSE service
 
@@ -128,6 +147,12 @@ export WAYFINDER_SCHEDULER_TICK_SECRET_ARN=arn:aws:secretsmanager:...
 export WAYFINDER_PUBLIC_BASE_URL=https://wayfinder.example.com
 ```
 
+### Let the functions reach the database
+
+The stack creates one security group for the functions and the proxy, and prints it
+as `FunctionSecurityGroupId`. Allow it in on port 5432 in the database's own
+security group. Until you do, migrations and every query time out.
+
 ### Run migrations before the web function serves traffic
 
 This ordering is the whole reason migrations are a discrete command (ADR-047):
@@ -154,8 +179,8 @@ supply.
 
 | Variable | Value | Notes |
 |---|---|---|
-| `DATABASE_URL` | RDS **Proxy** endpoint | Set by the stack |
-| `DATABASE_LISTEN_URL` | **Direct** instance endpoint | The `LISTEN` subscription needs session mode, which RDS Proxy does not provide |
+| `DATABASE_URL` | RDS **Proxy** endpoint | Built by each function from the database secret; the migrate function uses the direct endpoint |
+| `DATABASE_LISTEN_URL` | **Direct** instance endpoint | From its secret, on the web function only. The `LISTEN` subscription needs session mode, which RDS Proxy does not provide |
 | `EMBEDDINGS_PROVIDER` | `openai`, `mistral` or `bedrock` | Mandatory here — see §7 |
 | `MINIO_BUCKET` | Your bucket name | The adapter speaks S3; the name is historical |
 | `MINIO_REGION` | The bucket's region | Required on real S3 |
@@ -245,6 +270,11 @@ provider it cannot load.
 **Air-gapped and local-model deployments must use the container path.** There is
 no way to run them here.
 
+### PDFs are read for text only
+
+The native drawing library that pdf.js can use is not shipped. Reading a PDF's text
+does not need it, and Wayfinder does nothing else with one here.
+
 ### Rate limits become per-instance
 
 `InMemoryRateLimiter` is process-scoped. Across Lambda instances the effective
@@ -284,6 +314,9 @@ exception and must bypass it.
 | Chat streams cut off after about 15 minutes | The SSE route is being served by Lambda. Route `/api/sessions/*/events` to the always-on service |
 | `LISTEN` fails, or session events never arrive | `DATABASE_LISTEN_URL` is pointing at the proxy. It must use the direct instance endpoint — RDS Proxy has no session mode |
 | `remaining connection slots are reserved` under load | Functions are bypassing RDS Proxy, or the pool size per instance is too high for your concurrency ceiling |
+| A function fails with `Could not read the secret in …` | The message names the variable and the reason. An access error means the ARN is wrong; a timeout means the private subnets have no route to Secrets Manager |
+| Migrations or queries time out | The database's security group does not allow the stack's `FunctionSecurityGroupId` in on 5432 (§3) |
+| `password authentication failed` or `This RDS proxy has no credentials for the role` | The database secret's `username` and `password` do not match a database login |
 | Web app answers but every query fails | Migrations were never run for this version. Invoke the migrate function (§3) |
 | Scheduled sessions never fire | The EventBridge connection's `x-scheduler-secret` does not match `SCHEDULER_TICK_SECRET` on the web function |
 | Embedding calls fail with "not available in this deployment" | The stored provider is `local`, which this artefact cannot load. Switch to a hosted provider in Admin → Settings, then re-index |
