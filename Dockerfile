@@ -53,7 +53,7 @@ RUN if [ "$VENDOR_EMBEDDINGS_MODEL" = "true" ]; then \
 
 # ── Built-in signing engines (ADR-069) ───────────────────────────────────────
 # The DSS signature engine jar, the same one the standalone sidecar runs.
-FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS dss-build
+FROM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS dss-build
 WORKDIR /build
 COPY deploy/dss/pom.xml .
 RUN mvn -q -B dependency:go-offline
