@@ -7,12 +7,14 @@
 // waits rather than racing.
 
 import { runMigrations } from "../../../packages/adapters/src/db/migrate";
+import { loadSecrets } from "./secrets.js";
 
 export interface MigrateResult {
   readonly migrated: true;
 }
 
 export const handler = async (): Promise<MigrateResult> => {
+  await loadSecrets();
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error("DATABASE_URL is not set — the migrate function cannot reach the database.");

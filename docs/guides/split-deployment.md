@@ -67,6 +67,13 @@ backend would then take every UI server out of service.
 
 The first-run `/setup` link is printed in the backend's log.
 
+### Mutual TLS
+
+Wayfinder does not do mutual TLS itself. If your policy asks for it between the two,
+put a proxy or service mesh beside each half. The UI's signature does not cover the host
+name, so a proxy in between should not disturb it, but we have not tested this. Built-in
+support is a possible future addition.
+
 ## Upgrading
 
 Use the same version for both. If the two do not understand each other, pages say

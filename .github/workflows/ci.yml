@@ -412,6 +412,12 @@ jobs:
         working-directory: deploy/lambda
         run: npm test
 
+      # The web function is OpenNext's output, not one of the stack's own bundles, so
+      # the integration tests below can only run it once it has been built.
+      - name: Build the web function
+        working-directory: deploy/lambda
+        run: npm run build:web
+
       # The handlers against a real database. No separate migration step: the
       # migrate handler is the schema setup, so the deployment's own migration
       # path is what prepares the database — the ordering a real deploy uses.

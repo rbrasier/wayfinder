@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
+  CfnOutput,
   Duration,
   Stack,
   aws_cloudfront as cloudfront,
@@ -21,7 +22,7 @@ import type { Construct } from "constructs";
 const here = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = join(here, "..", "..", "..");
 const handlersDirectory = join(here, "..", "handlers");
-const defaultOpenNextOutput = join(repositoryRoot, "apps", "web", ".open-next");
+export const defaultOpenNextOutput = join(repositoryRoot, "apps", "web", ".open-next");
 
 // The framework's own packages are TypeScript source resolved through a
 // workspace, so they must be bundled, never marked external. onnxruntime-node is
@@ -32,10 +33,31 @@ const EXCLUDED_FROM_BUNDLE = ["@huggingface/transformers", "onnxruntime-node"];
 
 const DATABASE_PORT = 5432;
 
+// Bundled ESM has no `require`, which several inlined CommonJS dependencies call as they
+// load. Without it a function fails on its first invocation.
+export const REQUIRE_BANNER = [
+  "import { createRequire as __createRequire } from 'node:module';",
+  "const require = __createRequire(import.meta.url);",
+].join(" ");
+
+// pdf.js loads its worker by path at run time, from beside the bundle.
+const PDF_WORKER = "packages/adapters/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs";
+// The migrate command applies the generated SQL from a `drizzle` folder where it runs.
+const MIGRATIONS = "packages/adapters/drizzle";
+
+// Files the application opens at run time, which the bundler cannot see it needs.
+const copyBesideBundle = (path: string): nodejs.ICommandHooks => ({
+  beforeBundling: () => [],
+  beforeInstall: () => [],
+  afterBundling: (repositoryDirectory, outputDirectory) => [
+    `cp -R "${join(repositoryDirectory, path)}" "${outputDirectory}"`,
+  ],
+});
+
 export interface WayfinderLambdaStackProps extends StackProps {
   /** Existing VPC the database lives in. Created outside this stack. */
   readonly vpcId: string;
-  /** Secret holding the RDS credentials, used by the proxy and the functions. */
+  /** Secret holding the database `username` and `password`, used by the proxy and the functions. */
   readonly databaseSecretArn: string;
   /** The RDS instance identifier to place behind the proxy. */
   readonly databaseInstanceIdentifier: string;
@@ -49,7 +71,7 @@ export interface WayfinderLambdaStackProps extends StackProps {
   readonly databaseListenUrlSecretArn: string;
   /** Existing bucket for generated documents and uploads. */
   readonly documentsBucketName: string;
-  /** Secret holding the application environment: auth keys, provider keys. */
+  /** Secret holding the application environment as a JSON object: auth keys, provider keys. */
   readonly applicationSecretArn: string;
   /** Shared secret the scheduler tick checks (SCHEDULER_TICK_SECRET). */
   readonly schedulerTickSecretArn: string;
@@ -79,6 +101,16 @@ export class WayfinderLambdaStack extends Stack {
       "ApplicationSecret",
       props.applicationSecretArn,
     );
+    const databaseListenUrlSecret = secretsmanager.Secret.fromSecretCompleteArn(
+      this,
+      "DatabaseListenUrlSecret",
+      props.databaseListenUrlSecretArn,
+    );
+    const schedulerTickSecret = secretsmanager.Secret.fromSecretCompleteArn(
+      this,
+      "SchedulerTickSecret",
+      props.schedulerTickSecretArn,
+    );
     const documentsBucket = s3.Bucket.fromBucketName(
       this,
       "DocumentsBucket",
@@ -89,6 +121,10 @@ export class WayfinderLambdaStack extends Stack {
       vpc,
       description: "Wayfinder Lambda functions",
       allowAllOutbound: true,
+    });
+    new CfnOutput(this, "FunctionSecurityGroupId", {
+      value: lambdaSecurityGroup.securityGroupId,
+      description: "The database's own security group must allow this one in on 5432",
     });
 
     // Lambda concurrency multiplied by pool size exhausts RDS without a proxy
@@ -115,7 +151,7 @@ export class WayfinderLambdaStack extends Stack {
 
     const sharedEnvironment: Record<string, string> = {
       NODE_ENV: "production",
-      DATABASE_URL: `postgresql://${databaseProxy.endpoint}:${DATABASE_PORT}/wayfinder?sslmode=require`,
+      DATABASE_HOST: databaseProxy.endpoint,
       MINIO_BUCKET: props.documentsBucketName,
       MINIO_REGION: this.region,
       // Native S3 signs virtual-hosted style; path style is a MinIO-ism.
@@ -138,19 +174,22 @@ export class WayfinderLambdaStack extends Stack {
         format: nodejs.OutputFormat.ESM,
         target: "node22",
         externalModules: EXCLUDED_FROM_BUNDLE,
-        // Bundled ESM has no `require`, which several inlined CommonJS dependencies call
-        // as they load. Without it every function fails on its first invocation.
-        banner: [
-          "import { createRequire as __createRequire } from 'node:module';",
-          "const require = __createRequire(import.meta.url);",
-        ].join(" "),
+        banner: REQUIRE_BANNER,
         tsconfig: join(here, "..", "tsconfig.json"),
+        commandHooks: copyBesideBundle(PDF_WORKER),
       },
     } satisfies Partial<nodejs.NodejsFunctionProps>;
 
-    const grantSecrets = (fn: lambda.Function): void => {
-      databaseSecret.grantRead(fn);
-      applicationSecret.grantRead(fn);
+    // The function reads the secret itself as it starts (handlers/secrets.ts), so it needs
+    // both the ARN and the permission. Setting them together keeps one from going missing.
+    const provideSecret = (fn: lambda.Function, variable: string, secret: secretsmanager.ISecret): void => {
+      fn.addEnvironment(variable, secret.secretArn);
+      secret.grantRead(fn);
+    };
+
+    const provideApplicationAccess = (fn: lambda.Function): void => {
+      provideSecret(fn, "DATABASE_SECRET_ARN", databaseSecret);
+      provideSecret(fn, "APPLICATION_SECRET_ARN", applicationSecret);
       documentsBucket.grantReadWrite(fn);
     };
 
@@ -164,26 +203,22 @@ export class WayfinderLambdaStack extends Stack {
     // cap; the web function is fronted by a Function URL instead (phase §6).
     //
     // It holds no credential: the UI reaches the backend function below with a signed
-    // request and nothing else (ADR-071 §2). The key is made here and appears only in
-    // these two functions' configuration, so there is nothing for an operator to copy.
+    // request and nothing else (ADR-071 §2). The stack makes the signing key, so there is
+    // nothing for an operator to create or copy.
     const uiBackendSecret = new secretsmanager.Secret(this, "UiBackendSecret", {
       description: "Signs the UI function's requests to the backend function",
       generateSecretString: { passwordLength: 64, excludePunctuation: true },
     });
-    const uiBackendSecretValue = uiBackendSecret.secretValue.unsafeUnwrap();
 
     const backendFunction = new nodejs.NodejsFunction(this, "BackendFunction", {
       ...defaults,
       entry: join(handlersDirectory, "backend.ts"),
       memorySize: 2048,
       timeout: Duration.seconds(300),
-      environment: {
-        ...sharedEnvironment,
-        UI_BACKEND_SECRET: uiBackendSecretValue,
-        DATABASE_LISTEN_URL_SECRET_ARN: props.databaseListenUrlSecretArn,
-      },
     });
-    grantSecrets(backendFunction);
+    provideApplicationAccess(backendFunction);
+    provideSecret(backendFunction, "DATABASE_LISTEN_URL_SECRET_ARN", databaseListenUrlSecret);
+    provideSecret(backendFunction, "UI_BACKEND_SECRET_ARN", uiBackendSecret);
 
     // Reachable from outside like any Function URL, and useless there: every address
     // under /api refuses a request the UI did not sign.
@@ -192,19 +227,18 @@ export class WayfinderLambdaStack extends Stack {
       invokeMode: lambda.InvokeMode.RESPONSE_STREAM,
     });
 
-    // Outside the VPC: it talks to the backend's public address and to nothing in here.
+    // Outside the VPC: it needs the backend's public address and its signing key, and
+    // nothing in here.
     const webFunction = new lambda.Function(this, "WebFunction", {
       runtime: lambda.Runtime.NODEJS_22_X,
       code: lambda.Code.fromAsset(join(openNextOutput, "server-functions", "default")),
-      handler: "index.handler",
+      // handlers/web.ts, which reads the signing key and then loads OpenNext's index.mjs.
+      handler: "wayfinder.handler",
       memorySize: 1024,
       timeout: Duration.seconds(300),
-      environment: {
-        NODE_ENV: "production",
-        BACKEND_URL: backendFunctionUrl.url,
-        UI_BACKEND_SECRET: uiBackendSecretValue,
-      },
+      environment: { NODE_ENV: "production", BACKEND_URL: backendFunctionUrl.url },
     });
+    provideSecret(webFunction, "UI_BACKEND_SECRET_ARN", uiBackendSecret);
 
     const webFunctionUrl = webFunction.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
@@ -218,7 +252,7 @@ export class WayfinderLambdaStack extends Stack {
       memorySize: 1024,
       timeout: Duration.seconds(60),
     });
-    grantSecrets(apiFunction);
+    provideApplicationAccess(apiFunction);
 
     const apiFunctionUrl = apiFunction.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
@@ -228,15 +262,16 @@ export class WayfinderLambdaStack extends Stack {
     const migrateFunction = new nodejs.NodejsFunction(this, "MigrateFunction", {
       ...defaults,
       entry: join(handlersDirectory, "migrate.ts"),
+      bundling: { ...defaults.bundling, commandHooks: copyBesideBundle(MIGRATIONS) },
       memorySize: 1024,
       timeout: Duration.minutes(10),
       environment: {
         ...sharedEnvironment,
         // Migrations run DDL, which a proxy in transaction mode will not carry.
-        DATABASE_URL: databaseSecret.secretValueFromJson("url").unsafeUnwrap(),
+        DATABASE_HOST: props.databaseEndpointAddress,
       },
     });
-    grantSecrets(migrateFunction);
+    provideSecret(migrateFunction, "DATABASE_SECRET_ARN", databaseSecret);
 
     const extractionTick = new nodejs.NodejsFunction(this, "ExtractionTickFunction", {
       ...defaults,
@@ -244,7 +279,7 @@ export class WayfinderLambdaStack extends Stack {
       memorySize: 1024,
       timeout: Duration.minutes(5),
     });
-    grantSecrets(extractionTick);
+    provideApplicationAccess(extractionTick);
 
     // Long enough for the longest MCP call (every page, ADR-062 §3) to finish
     // inside the invocation that started it.
@@ -254,7 +289,7 @@ export class WayfinderLambdaStack extends Stack {
       memorySize: 512,
       timeout: Duration.minutes(11),
     });
-    grantSecrets(mcpCallTick);
+    provideApplicationAccess(mcpCallTick);
 
     const retentionTick = new nodejs.NodejsFunction(this, "RetentionTickFunction", {
       ...defaults,
@@ -262,7 +297,7 @@ export class WayfinderLambdaStack extends Stack {
       memorySize: 512,
       timeout: Duration.minutes(15),
     });
-    grantSecrets(retentionTick);
+    provideApplicationAccess(retentionTick);
 
     // One minute is EventBridge's floor. An operator watching a run is not held
     // to it — the run screen drives the batch engine itself (phase §5.4).
@@ -288,16 +323,9 @@ export class WayfinderLambdaStack extends Stack {
       entry: join(handlersDirectory, "tick-scheduler.ts"),
       memorySize: 1024,
       timeout: Duration.minutes(15),
-      environment: {
-        ...sharedEnvironment,
-        SCHEDULER_TICK_SECRET: secretsmanager.Secret.fromSecretCompleteArn(
-          this,
-          "SchedulerTickSecret",
-          props.schedulerTickSecretArn,
-        ).secretValue.unsafeUnwrap(),
-      },
     });
-    grantSecrets(schedulerTick);
+    provideApplicationAccess(schedulerTick);
+    provideSecret(schedulerTick, "SCHEDULER_TICK_SECRET_ARN", schedulerTickSecret);
 
     new events.Rule(this, "SchedulerTickRule", {
       schedule: events.Schedule.rate(Duration.minutes(1)),

@@ -158,7 +158,9 @@ None.
 - **Page latency.** Server-rendered pages gain a network call. Stage 1 measures it.
 - **Conflicts with `release/alpha-3`.** Forward-merges will conflict with moved
   files for as long as that line takes fixes.
-- **Open:** does the reporter have a specific policy to meet? If it demands more
-  than §3, for example mutual TLS between the tiers, ADR-071 §4 changes.
+- **Settled:** the reporter has no specific policy to meet, and says the plan meets
+  their operational need. They would welcome mutual TLS between the tiers but do not
+  require it, and do not need a CDN. Both are recorded as possible future work in the
+  0.42.0 implementation summary.
 - **Open:** is the added latency acceptable? A budget is agreed at the stop/go
   point, from measured numbers.

@@ -39,9 +39,13 @@ handlers/
   tick-scheduler.ts     one scheduler tick, run in the function itself
   tick-retention.ts     RetentionWorker.tick()
   migrate.ts            the ADR-047 migrate command, one-shot
+  web.ts                the UI function's entry: signing key first, then OpenNext
+  secrets.ts            reads the function's secrets into its environment
+  pdf-support.ts        lets pdf.js load without its native library
 infra/
   app.ts                    CDK app; every input names existing infrastructure
   wayfinder-lambda-stack.ts functions, schedules, RDS Proxy, CloudFront
+  build-web-entry.ts        puts handlers/web.ts beside OpenNext's output
 open-next.config.ts         makes the UI function stream its answers
 ```
 
@@ -49,8 +53,10 @@ Handlers import the repo's own code through relative paths, deliberately: `tsc`
 then resolves exactly what the bundler will, so `npm run typecheck` is a real
 drift check rather than a formality.
 
-**There is no `web.ts`.** OpenNext builds the Next.js app from a stock
-`next build` and emits its own server bundle, which the stack consumes from
+**`web.ts` is only a first step.** It reads the UI's signing key and then loads
+OpenNext's server, which reads the environment as it loads. OpenNext builds the
+Next.js app from a stock `next build` and emits its own server bundle, which the
+stack consumes from
 `apps/web/.open-next/server-functions/default`. That is why OpenNext was chosen
 over the Lambda Web Adapter, which needs `output: "standalone"` and would change
 the web build for every provider.
@@ -79,7 +85,8 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5432/wayfinder_lambda \
   npm run test:integration
 ```
 
-They do not skip themselves when the database is missing — they fail, which is
+They also run the real UI bundle, so run `npm run build:web` first. They do not
+skip themselves when the database or the bundle is missing — they fail, which is
 the point. There is no separate migration step: the migrate handler *is* the
 schema setup, so the deployment's own migration path is what prepares the
 database.
@@ -90,21 +97,25 @@ database.
 
 - The handlers compile against the current `container.ts` — the drift check.
 - The stack synthesises, and its shape is asserted: response streaming on the
-  UI and backend Function URLs, a UI function with no credential, the RDS Proxy, hosted embeddings pinned on every function,
-  `MINIO_PATH_STYLE=false`, the schedule expressions, and the CloudFront
+  UI and backend Function URLs, the RDS Proxy, hosted embeddings pinned on every
+  function, `MINIO_PATH_STYLE=false`, the schedule expressions, and the CloudFront
   behaviours.
-- **Every handler bundles, and every bundle loads** under the runtime's Node.js. A
-  bundle can be built without an error and still fail on its first line.
+- **Every handler bundles, and every bundle loads** in a new process outside the
+  repository. A bundle can build without an error and still fail on its first line.
+- **The deployed files run.** Each packaged function is invoked with its secrets
+  served by a stand-in for Secrets Manager: migrations apply, the ticks run, the
+  backend answers a signed request and refuses an unsigned one, the UI function serves
+  a page from a real backend, and a PDF's text is read.
+- Each function is given, and may read, exactly the secrets it needs. For the UI
+  function that is its signing key and nothing else.
 - The handlers run against a real Postgres: the migrate handler applies the full
   schema and is idempotent, both tick handlers register their job and record a
-  run in `job_registry`, a scheduler tick completes, the backend handler answers a
-  signed request and refuses an unsigned one, and the api handler answers a Function
-  URL request through Express.
+  run in `job_registry`, and the api handler answers a Function URL request
+  through Express.
 
 **Not proven here — a real deployment is the only way:**
 
-- That the OpenNext build of the UI starts and streams. Checked by hand for 0.42.0, by
-  running the built bundle under Node.js; no job repeats it.
+- Logging in through RDS Proxy, and the security groups and routes that takes.
 - Cold-start latency, and whether response streaming survives CloudFront
   end-to-end.
 - RDS Proxy behaviour under concurrency, and the connection budget.

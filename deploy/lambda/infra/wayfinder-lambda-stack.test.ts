@@ -1,106 +1,155 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { App, assertions } from "aws-cdk-lib";
+import { assertions } from "aws-cdk-lib";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { dirname, join } from "node:path";
-import { WayfinderLambdaStack } from "./wayfinder-lambda-stack";
+import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { build } from "esbuild";
+import { openNextFixture, secretArn, synthStack } from "../test-fixtures/synth-stack";
+import { REQUIRE_BANNER } from "./wayfinder-lambda-stack";
 
-const fixtures = join(dirname(fileURLToPath(import.meta.url)), "..", "test-fixtures", "open-next");
-const arn = (name: string) => `arn:aws:secretsmanager:eu-west-2:123456789012:secret:${name}-AbCdEf`;
+const functionNames = [
+  "BackendFunction",
+  "ApiFunction",
+  "MigrateFunction",
+  "ExtractionTickFunction",
+  "McpCallTickFunction",
+  "RetentionTickFunction",
+  "SchedulerTickFunction",
+];
+
+// The runtime provides this global before it loads a handler.
+const RUNTIME_STUB = "globalThis.awslambda = { streamifyResponse: (handler) => handler };";
+
+const secretNames = ["db", "app", "listen", "tick"];
 
 // Synthesised once and shared. Every synth bundles every handler with esbuild,
 // which is seconds of work — and worth paying once, because it proves the
 // handlers actually bundle (the failure mode a deploy would otherwise find
 // first). Asserting against the finished template is free.
 let template: assertions.Template;
-let bundles: string[];
+let bundleOf: (functionName: string) => string;
 
 beforeAll(() => {
-  template = synth();
+  ({ template, bundleOf } = synthStack());
 }, 120_000);
 
-const synth = () => {
-  const app = new App();
-  const stack = new WayfinderLambdaStack(app, "TestStack", {
-    env: { account: "123456789012", region: "eu-west-2" },
-    vpcId: "vpc-12345678",
-    databaseSecretArn: arn("db"),
-    databaseInstanceIdentifier: "wayfinder-db",
-    databaseEndpointAddress: "wayfinder-db.abc123.eu-west-2.rds.amazonaws.com",
-    databaseListenUrlSecretArn: arn("listen"),
-    documentsBucketName: "wayfinder-documents",
-    applicationSecretArn: arn("app"),
-    schedulerTickSecretArn: arn("tick"),
-    publicBaseUrl: "https://wayfinder.example.com",
-    openNextOutputDirectory: fixtures,
-  });
-  const { directory } = app.synth();
-  bundles = readdirSync(directory)
-    .filter((name) => name.startsWith("asset."))
-    .map((name) => join(directory, name, "index.mjs"))
-    .filter((path) => existsSync(path));
-  return assertions.Template.fromStack(stack);
-};
-
-// The runtime provides this global before it loads a handler.
-const RUNTIME_STUB = "globalThis.awslambda = { streamifyResponse: (handler) => handler };";
+// A new process each time: the bundles sit in a temporary directory, so nothing
+// they left out can be found in this repository's node_modules.
+const runModule = (script: string): string =>
+  execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+  }).trim();
 
 describe("WayfinderLambdaStack", () => {
   it("bundles handlers that load, which bundling without an error does not prove", () => {
-    expect(bundles.length).toBeGreaterThanOrEqual(7);
-    for (const bundle of bundles) {
-      const script = `${RUNTIME_STUB} const { handler } = await import(${JSON.stringify(pathToFileURL(bundle).href)}); console.log(typeof handler); process.exit(0);`;
-      const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
-      expect(output.trim(), bundle).toBe("function");
+    for (const functionName of functionNames) {
+      const url = JSON.stringify(pathToFileURL(join(bundleOf(functionName), "index.mjs")).href);
+      const loaded = runModule(
+        `${RUNTIME_STUB} const { handler } = await import(${url}); console.log(typeof handler); process.exit(0);`,
+      );
+      expect(loaded, functionName).toBe("function");
     }
   }, 60_000);
 
-  const functionsWith = (variable: string) =>
-    Object.values(template.findResources("AWS::Lambda::Function")).filter(
-      (fn) => fn.Properties?.Environment?.Variables?.[variable] !== undefined,
-    );
+  it("ships what a function needs to read a PDF, without the native library", async () => {
+    const probe = join(bundleOf("ExtractionTickFunction"), "pdf-probe.mjs");
+    await build({
+      entryPoints: [join(openNextFixture, "..", "pdf-probe.ts")],
+      outfile: probe,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      external: ["@huggingface/transformers", "onnxruntime-node"],
+      banner: { js: REQUIRE_BANNER },
+    });
+
+    const output = runModule(`await import(${JSON.stringify(pathToFileURL(probe).href)});`);
+
+    expect(output).toContain("text: Quarterly supplier review");
+    expect(output).toContain("anchor: 1");
+  }, 60_000);
+
+  const resourceNamed = (type: string, prefix: string) => {
+    const found = Object.entries(template.findResources(type)).filter(([id]) => id.startsWith(prefix));
+    expect(found, `${type} ${prefix}`).toHaveLength(1);
+    return found[0]?.[1].Properties;
+  };
+
+  const secretsReadableBy = (functionName: string): string[] => {
+    const policy = JSON.stringify(resourceNamed("AWS::IAM::Policy", `${functionName}ServiceRole`).PolicyDocument);
+    return secretNames.filter((name) => policy.includes(secretArn(name)));
+  };
+
+  const environmentOf = (functionName: string) =>
+    resourceNamed("AWS::Lambda::Function", functionName).Environment.Variables;
+
+  const arnsGivenTo = (functionName: string): string[] => {
+    const values = Object.values(environmentOf(functionName));
+    return secretNames.filter((name) => values.includes(secretArn(name)));
+  };
+
+  it.each([
+    ["BackendFunction", ["db", "app", "listen"]],
+    ["SchedulerTickFunction", ["db", "app", "tick"]],
+    ["WebFunction", []],
+    ["ApiFunction", ["db", "app"]],
+    ["ExtractionTickFunction", ["db", "app"]],
+    ["McpCallTickFunction", ["db", "app"]],
+    ["RetentionTickFunction", ["db", "app"]],
+    ["MigrateFunction", ["db"]],
+  ])("tells %s which secrets to read, and lets it read exactly those", (functionName, expected) => {
+    expect(arnsGivenTo(functionName)).toEqual(expected);
+    expect(secretsReadableBy(functionName)).toEqual(expected);
+  });
+
+  it("puts no secret's value in a function's configuration, where anyone who can view it could read it", () => {
+    const functions = JSON.stringify(template.findResources("AWS::Lambda::Function"));
+
+    expect(functions).not.toContain("{{resolve:secretsmanager");
+  });
+
+  it("sends every function to the proxy except migrate, whose DDL needs a direct connection", () => {
+    const direct = "wayfinder-db.abc123.eu-west-2.rds.amazonaws.com";
+    const proxied = functionNames.filter((name) => name !== "MigrateFunction");
+
+    for (const name of proxied) {
+      expect(JSON.stringify(environmentOf(name).DATABASE_HOST), name).toContain("DatabaseProxy");
+    }
+    expect(environmentOf("MigrateFunction").DATABASE_HOST).toBe(direct);
+  });
+
+  it("starts the UI function through the entry that reads its signing key first", () => {
+    expect(resourceNamed("AWS::Lambda::Function", "WebFunction").Handler).toBe("wayfinder.handler");
+  });
+
+  it("names the security group the database has to let in", () => {
+    template.hasOutput("FunctionSecurityGroupId", {});
+  });
 
   it("streams the UI's and the backend's responses, because a turn runs to ~300s", () => {
     const urls = Object.values(template.findResources("AWS::Lambda::Url"));
 
     expect(urls.filter((url) => url.Properties.InvokeMode === "RESPONSE_STREAM")).toHaveLength(2);
-    for (const fn of functionsWith("UI_BACKEND_SECRET")) expect(fn.Properties.Timeout).toBe(300);
+    for (const name of ["WebFunction", "BackendFunction"]) {
+      expect(resourceNamed("AWS::Lambda::Function", name).Timeout, name).toBe(300);
+    }
   });
 
-  it("gives the UI function the link to the backend and no credential", () => {
-    const [ui, ...others] = functionsWith("BACKEND_URL");
+  it("gives the UI function the link to the backend, and nothing else to use or read", () => {
+    const keyOf = (name: string) => JSON.stringify(environmentOf(name).UI_BACKEND_SECRET_ARN);
+    const policy = resourceNamed("AWS::IAM::Policy", "WebFunctionServiceRole").PolicyDocument;
 
-    expect(others).toEqual([]);
-    expect(Object.keys(ui?.Properties.Environment.Variables).sort()).toEqual([
+    expect(Object.keys(environmentOf("WebFunction")).sort()).toEqual([
       "BACKEND_URL",
       "NODE_ENV",
-      "UI_BACKEND_SECRET",
+      "UI_BACKEND_SECRET_ARN",
     ]);
-    expect(ui?.Properties.VpcConfig).toBeUndefined();
-  });
-
-  it("lets the UI function read no secret and no document", () => {
-    const [ui] = functionsWith("BACKEND_URL");
-    const roleId = ui?.Properties.Role["Fn::GetAtt"][0];
-    const policies = Object.values(template.findResources("AWS::IAM::Policy")).filter((policy) =>
-      JSON.stringify(policy.Properties.Roles).includes(`"${roleId}"`),
-    );
-
-    expect(policies).toEqual([]);
-  });
-
-  it("signs with the same key on both sides", () => {
-    const keys = functionsWith("UI_BACKEND_SECRET").map((fn) =>
-      JSON.stringify(fn.Properties.Environment.Variables.UI_BACKEND_SECRET),
-    );
-
-    expect(keys).toHaveLength(2);
-    expect(new Set(keys).size).toBe(1);
-  });
-
-  it("points the session event bus at the direct endpoint, not the proxy", () => {
-    expect(functionsWith("DATABASE_LISTEN_URL_SECRET_ARN"), "SSE would use the proxy").toHaveLength(1);
+    expect(policy.Statement).toHaveLength(1);
+    expect(JSON.stringify(policy.Statement[0].Resource)).toBe(keyOf("WebFunction"));
+    expect(keyOf("BackendFunction")).toBe(keyOf("WebFunction"));
+    expect(resourceNamed("AWS::Lambda::Function", "WebFunction").VpcConfig).toBeUndefined();
   });
 
   it("configures every function for real S3 rather than MinIO's path style", () => {
@@ -155,23 +204,11 @@ describe("WayfinderLambdaStack", () => {
   });
 
   it("ticks the scheduler every minute, inside AWS rather than through the public address", () => {
-    const [tickId] = Object.entries(template.findResources("AWS::Lambda::Function")).find(
-      ([, fn]) => fn.Properties?.Environment?.Variables?.SCHEDULER_TICK_SECRET !== undefined,
-    ) ?? [""];
-    const rule = Object.values(template.findResources("AWS::Events::Rule")).find((candidate) =>
-      JSON.stringify(candidate.Properties?.Targets ?? []).includes(`"${tickId}"`),
-    );
+    const rule = resourceNamed("AWS::Events::Rule", "SchedulerTickRule");
 
-    expect(tickId).not.toBe("");
-    expect(rule?.Properties?.ScheduleExpression).toBe("rate(1 minute)");
+    expect(rule.ScheduleExpression).toBe("rate(1 minute)");
+    expect(JSON.stringify(rule.Targets)).toContain("SchedulerTickFunction");
     template.resourceCountIs("AWS::Events::ApiDestination", 0);
-  });
-
-  it("gives the migrate function a direct connection, since DDL cannot go through a transaction-mode proxy", () => {
-    const functions = template.findResources("AWS::Lambda::Function");
-    const migrate = Object.values(functions).find((fn) => fn.Properties?.Timeout === 600);
-
-    expect(migrate, "no function has the migrate timeout").toBeDefined();
   });
 
   it("serves built assets from S3, not from the function", () => {

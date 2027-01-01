@@ -276,10 +276,10 @@ user's data.
   0.41.x compose test. It now also checks that both services stop when asked.
 - The image starts `node` directly. A package manager in between does not reliably pass on the
   stop signal.
-- On Lambda, no function could load: bundled CommonJS packages call `require`, which
-  does not exist there, and `pdf-parse` needs a native library at import. Both are
-  fixed, and a test now loads every bundle. The UI bundle did not stream either, and
-  now does.
+- Lambda faults found here (no bundle could load, and the UI did not stream) were fixed
+  on `alpha-3` in 0.41.30, along with reading secrets, and merged back in. The split
+  follows that fix: each function reads its own secrets as it starts, and the UI
+  function may read only its signing key.
 
 ---
 

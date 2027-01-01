@@ -1,7 +1,7 @@
 # Implementation summary — frontend / backend separation (0.42.0)
 
 - **Issue**: #449
-- **Version**: MINOR, 0.41.29 → 0.42.0. No migration.
+- **Version**: MINOR, 0.41.32 → 0.42.0. No migration.
 - **Decisions**: ADR-071, ADR-072. **Plan**: `frontend-backend-separation.phase.md`
 
 ## What was built
@@ -40,7 +40,8 @@ One commit per stage, so any stage can be undone from the last one back.
 - On containers built from this `Dockerfile` without its `apt-get` steps: an install
   of 0.41.29 with a user and a flow was upgraded and rolled back on the unchanged
   compose file, keeping both and the session; and `smoke-split-deployment.sh` passes.
-- The Lambda functions load and answer under Node.js, against a real database.
+- Every packaged Lambda function runs under Node.js, against a real database and a
+  stand-in for Secrets Manager. The UI bundle serves a page from a real backend.
 
 ## Not checked
 
@@ -55,7 +56,6 @@ One commit per stage, so any stage can be undone from the last one back.
 - A UI that has been broken into can still see and alter what its users send through
   it. The split keeps the credentials and the database out of reach, and no more.
 - The two backend containers stay separate, wiring some services twice, as before.
-- On Lambda, PDF text cannot be extracted. This is not new.
 
 ## Differences from the plan
 
@@ -67,6 +67,27 @@ One commit per stage, so any stage can be undone from the last one back.
 - A public `user.viewer` query was added, so an expired session is not logged as an
   error on every visit.
 - The Lambda event stream service runs the full image, not the backend alone.
+
+## Possible future work
+
+Not planned, and nothing here depends on them. The reporter of #449 confirmed that the
+split meets their operational need, and that neither of these holds it up.
+
+- **Mutual TLS between the UI and the backend.** The reporter would welcome it, and
+  prefers a zero-trust approach. A signed request already proves that a Wayfinder UI is
+  calling. Mutual TLS would add a second proof, so that a leaked `UI_BACKEND_SECRET`
+  is useless without a certificate, and would prove the backend to the UI. It would not
+  help against someone who has taken over the UI server, which would hold both.
+  Two routes:
+  - *In front of Wayfinder*, with a proxy or service mesh beside each half. The signature
+    covers the method and path but not the host, so this should work today. It has not
+    been tried.
+  - *Built in*, as an option: the UI presents a client certificate and the backend serves
+    TLS and checks it. Neither is possible now. It should stay optional, because several
+    supported platforms make certificates hard to set up (ADR-071).
+- **The UI on a CDN or managed frontend service.** The reporter is content with a
+  container. Pages are rendered on a server for each visitor, so a CDN could take over
+  only the static files without a larger change.
 
 ## Browser tests
 

@@ -8,19 +8,21 @@ import { getContainer } from "./container.js";
 import { streamThroughServer } from "./stream-through-server.js";
 
 const startServer = async (): Promise<number> => {
+  const container = await getContainer();
   const secret = process.env.UI_BACKEND_SECRET;
   if (!secret) throw new Error("UI_BACKEND_SECRET is not set.");
-  const app = buildApp(getContainer(), (target) => mountApplication(target, secret));
+  const app = buildApp(container, (target) => mountApplication(target, secret));
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   return (server.address() as AddressInfo).port;
 };
 
-let port: Promise<number> | null = null;
+let port: number | null = null;
 
 export const handler = awslambda.streamifyResponse(async (event, responseStream) => {
-  port ??= startServer();
-  await streamThroughServer(await port, event, (head) =>
+  // Set only on success, so that after a failed start the next invocation tries again.
+  port ??= await startServer();
+  await streamThroughServer(port, event, (head) =>
     awslambda.HttpResponseStream.from(responseStream, { ...head }),
   );
 });
