@@ -10,16 +10,18 @@ import {
 } from "./agent-task";
 
 const states: AgentTaskState[] = [
-  "queued", "sending", "working", "needs_reply", "needs_result", "succeeded", "retried", "stopped",
+  "queued", "sending", "working", "needs_approval", "needs_reply", "needs_result", "succeeded", "retried", "stopped",
 ];
 
 describe("agent task states", () => {
   it("counts a task as open until it succeeds, is retried or is stopped", () => {
-    expect(states.filter(isAgentTaskOpen)).toEqual(["queued", "sending", "working", "needs_reply", "needs_result"]);
+    expect(states.filter(isAgentTaskOpen)).toEqual([
+      "queued", "sending", "working", "needs_approval", "needs_reply", "needs_result",
+    ]);
   });
 
-  it("waits on a person for a reply or a result", () => {
-    expect(states.filter(isAgentTaskWaitingOnPerson)).toEqual(["needs_reply", "needs_result"]);
+  it("waits on a person for an approval, a reply or a result", () => {
+    expect(states.filter(isAgentTaskWaitingOnPerson)).toEqual(["needs_approval", "needs_reply", "needs_result"]);
   });
 });
 

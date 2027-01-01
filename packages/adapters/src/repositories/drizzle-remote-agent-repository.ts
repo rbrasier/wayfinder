@@ -110,7 +110,7 @@ export class DrizzleRemoteAgentRepository implements IRemoteAgentRepository {
         .where(
           and(
             eq(job_agent_tasks.agent_id, id),
-            inArray(job_agent_tasks.state, ["queued", "sending", "working", "needs_reply", "needs_result"]),
+            inArray(job_agent_tasks.state, ["queued", "sending", "working", "needs_approval", "needs_reply", "needs_result"]),
           ),
         );
       const [row] = await this.db

@@ -15,17 +15,17 @@ Turning the flag off again stops all contact with agents:
 
 - **Admin → Agents** disappears, but registered agents are kept.
 - Authors cannot pick an agent, and a flow that uses one cannot be published.
-- A run that reaches an agent's step stops with an error and can be retried later.
-- A task an agent was working on goes to the person named on the step, who can enter
-  the result or stop the run. The agent is not told.
+- A run that reaches an agent's step, or is waiting for an agent, goes to the person
+  named on the step, who can enter the result or stop the run. The agent is not told.
 
 ## For admins: register an agent
 
-**Admin → Agents** (needs the technical admin area).
+**Admin → Agents** is part of **Technical administration**, like MCP Servers. Global
+admins have it, and so does anyone whose role grants that permission.
 
 | Setting | What to enter |
 | ------- | ------------- |
-| Name | What authors see |
+| Label | What authors see |
 | Agent Card address | The address of the agent's card, usually ending `/.well-known/agent-card.json` |
 | What it does | A short description for authors |
 | Who runs this agent? | **Internal** if your own organisation runs it, otherwise **External**. New agents start as External |
@@ -33,16 +33,22 @@ Turning the flag off again stops all contact with agents:
 | Authentication | None, a bearer token, or OAuth client credentials |
 | Custom headers | Any extra headers the agent needs |
 
-Press **Test** to check that Wayfinder can reach the agent.
+Each agent's row has **Test**, which checks that Wayfinder can reach it, **Details**
+for the label, address and description, and **Credentials**. Who runs it and the
+timeout are changed in the row itself.
 
 Internal and external agents can both be used in flows. The marker is there so
 people know where data goes: authors see it when they pick an agent, and it is
 recorded on the task, on the result and in the audit log. Changing it later does not
-change what was already recorded. MCP servers work the same way.
+change what was already recorded. MCP servers are marked the same way.
+
+Before anything goes to an **external** agent, a person sees the request and approves
+it, unless the step's author turned that off. Internal agents are not affected, and
+neither are MCP servers.
 
 To stop one agent being used, press **Disable**. Flows that use it can no longer be
-published, and a run that reaches its step stops with an error. A task it was already
-working on goes to the step's reviewer.
+published. A run that reaches its step, or is waiting for it, goes to the step's
+reviewer.
 
 The agent's card may only point to the same address (scheme, host and port) as the
 one you registered. Wayfinder never follows redirects.
@@ -60,7 +66,20 @@ once an admin has switched agents on and registered one.
 Confidence, skills and MCP tools do not apply, because Wayfinder's AI is not doing
 the work. Test runs call the real agent.
 
+Under **Advanced**:
+
+- **Ask for approval before sending to an external agent** is on. Turn it off only if
+  the inputs are safe to leave your organisation every time.
+- **Allow continuing without a result** is off. Turn it on if the flow still makes sense
+  without the agent's answer. Later steps then get empty values.
+
 ### What happens in a run
+
+- **The agent is external:** a card in the chat shows who the request goes to and what
+  will be sent, with **Approve and send** and **Don't send**. The person running the
+  chat decides. In a run with nobody in the chat, the reviewer is emailed and decides.
+  Who approved it, and when, is recorded. If it is not sent, the reviewer is asked for
+  the result.
 
 - The run waits in the background. Wayfinder checks for an answer about once a minute.
 - **The agent asks a question:** the person running the chat answers it there. In
@@ -70,6 +89,8 @@ the work. Test runs call the real agent.
   them to check, and nothing is saved until they do. The result is recorded as theirs.
 - The same person can also ask the agent again or stop the run. Asking again may mean
   the agent acts on both requests.
+- If the author allowed it, they can also choose **Continue without a result**. They must
+  give a reason, which is shown on the result and recorded.
 
 ## For the team running the agent
 

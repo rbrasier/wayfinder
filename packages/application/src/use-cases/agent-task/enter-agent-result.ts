@@ -18,7 +18,7 @@ import {
   type PersonAgentTaskDependencies,
   type PersonAgentTaskInput,
 } from "./person-agent-task";
-import { recordAgentResult } from "./record-agent-result";
+import { recordAgentResult, valuesForFields } from "./record-agent-result";
 
 const READ_RESULT_INSTRUCTION =
   "A person is entering the result of a task by hand. Copy what they wrote into the fields, keeping their own words and figures. Never work out, assume or add anything they did not write: leave a field blank when they did not give it.";
@@ -73,11 +73,6 @@ export interface ConfirmAgentResultDependencies extends PersonAgentTaskDependenc
   now: () => Date;
 }
 
-const onlyKnownFields = (task: AgentTask, values: AgentFieldValues): AgentFieldValues =>
-  Object.fromEntries(
-    task.request.outputFields.map((field) => [field.key, values[field.key] ?? (field.type === "group" ? [] : "")]),
-  );
-
 // Stores the fields a person confirmed as the step's result, recorded as theirs.
 export class ConfirmAgentResult {
   constructor(private readonly dependencies: ConfirmAgentResultDependencies) {}
@@ -86,7 +81,7 @@ export class ConfirmAgentResult {
     const loaded = await loadTaskForPerson(this.dependencies, input, ["needs_result"]);
     if (loaded.error) return loaded;
     const { task } = loaded.data;
-    const values = onlyKnownFields(task, input.values);
+    const values = valuesForFields(task, input.values);
     const problems = validateAgentFieldValues(task.request.outputFields, values);
     if (problems.length > 0) return err(domainError("VALIDATION_FAILED", problems.join(" ")));
 
@@ -95,7 +90,7 @@ export class ConfirmAgentResult {
       from: ["needs_result"],
       values,
       suppliedBy: { kind: "person", userId: input.userId },
-      message: `The result of this task was entered by hand, because ${task.agentName} could not finish it.`,
+      message: `The result of this task was entered by hand, not by ${task.agentName}.`,
       now: this.dependencies.now(),
     });
     if (recorded.error) return recorded;

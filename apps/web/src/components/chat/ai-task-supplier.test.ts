@@ -13,6 +13,15 @@ describe("supplierLine", () => {
     expect(supplierLine({ kind: "person", name: null })).toBe("Entered by a person");
   });
 
+  it("says why there is no result", () => {
+    expect(supplierLine({ kind: "person", name: "Sam Lee", noResultReason: "Low value." })).toBe(
+      "Sam Lee continued without a result: Low value.",
+    );
+    expect(supplierLine({ kind: "person", name: null, noResultReason: "Low value." })).toBe(
+      "A person continued without a result: Low value.",
+    );
+  });
+
   it("says nothing for Wayfinder's own result", () => {
     expect(supplierLine(null)).toBeNull();
   });

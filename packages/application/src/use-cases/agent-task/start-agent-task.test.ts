@@ -14,7 +14,7 @@ describe("StartAgentTask", () => {
       state: "queued",
       attempt: 1,
       agentName: "Fraud check",
-      agentClassification: "external",
+      agentClassification: "internal",
       actorId: "owner-1",
       deadlineAt: new Date("2026-01-01T11:00:00Z"),
     });
@@ -70,33 +70,46 @@ describe("StartAgentTask", () => {
     expect(harness.latest().attempt).toBe(2);
   });
 
+  // The worker then sends the step to its reviewer, so the run waits rather than fails.
   it.each([
-    ["disabled", { id: "agent-1", label: "Fraud check", status: "disabled" }, "disabled"],
-    ["gone", null, "no longer registered"],
-  ])("refuses an agent that is %s, storing nothing", async (_name, agent, expected) => {
+    ["disabled", { id: "agent-1", label: "Fraud check", status: "disabled", classification: "internal" }, {
+      agentId: "agent-1", agentName: "Fraud check", agentClassification: "internal",
+    }],
+    ["gone", null, { agentId: null, agentName: "Unregistered agent", agentClassification: "external" }],
+  ])("still stores the task when its agent is %s, and sends nothing", async (_name, agent, expected) => {
     const harness = buildAgentTaskHarness();
     harness.agent.current = agent as never;
 
     const started = await harness.startStep();
+    await harness.advance.execute();
 
-    expect(started.error?.message).toContain(expected);
-    expect(harness.agentTasks.rows.size).toBe(0);
-    expect(harness.session().pendingExecutions).toEqual({});
+    expect(started.data?.outcome).toBe("waiting_on_agent");
+    expect(harness.latest()).toMatchObject({ ...expected, state: "needs_result", awaitingUserId: "reviewer-1" });
+    expect(harness.sent).toHaveLength(0);
   });
 
-  it("refuses while agents are switched off, but still reports one that already finished", async () => {
+  it("sends the step to its reviewer while agents are switched off, naming the agent", async () => {
     const harness = buildAgentTaskHarness();
     harness.agentUse.enabled = ok(false);
 
-    const refused = await harness.startStep();
+    await harness.startStep();
+    await harness.advance.execute();
 
-    expect(refused.error?.message).toContain("switched off");
-    expect(harness.agentTasks.rows.size).toBe(0);
+    expect(harness.latest()).toMatchObject({
+      agentId: "agent-1",
+      agentName: "Fraud check",
+      state: "needs_result",
+      failureReason: expect.stringContaining("switched off"),
+    });
+    expect(harness.sent).toHaveLength(0);
+  });
 
-    harness.agentUse.enabled = ok(true);
+  it("still reports a finished attempt while agents are switched off", async () => {
+    const harness = buildAgentTaskHarness();
     await harness.startStep();
     harness.agentTasks.add({ ...harness.latest(), state: "succeeded" });
     harness.agentUse.enabled = ok(false);
+
     expect((await harness.startStep()).data?.outcome).toBe("agent_finished");
   });
 });

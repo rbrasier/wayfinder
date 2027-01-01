@@ -47,6 +47,7 @@ no register of approved agents and no answer kept as the agent's own.
 ## 4. Non-goals
 
 - Limiting which fields an external agent may receive.
+- Asking for approval before an MCP tool call.
 - Agents as tools inside a conversational step or an AI task.
 - Wayfinder acting as an A2A agent for others to call.
 - Exchanging files with an agent, the gRPC transport, streaming, or agents
@@ -76,6 +77,10 @@ no register of approved agents and no answer kept as the agent's own.
    the fields and confirm them, so that the run is not stuck.
 5. As a reviewer, I can retry the agent or stop the run instead.
 6. As an auditor, I can tell an agent's result from a person's.
+7. As an operator or reviewer, I can see exactly what an external agent would be sent
+   and stop it, so that case details never leave unseen.
+8. As a reviewer, I can carry on without a result when the author allows it, giving my
+   reason.
 
 ## 7. Pages / surfaces affected
 
@@ -124,6 +129,14 @@ migration.
 - [ ] An external agent can be picked, published and called. The author sees an
       External badge, and the task, the stored result and the audit row all say it
       was external at the time.
+- [ ] Nothing is sent to an external agent until the operator (or the reviewer in an
+      unattended run) approves it in the chat, having seen the instruction, inputs and
+      fields. The approver and time are recorded. "Don't send" sends nothing and asks
+      the reviewer for the result. Approval is on unless the author turns it off.
+- [ ] Continuing without a result is offered only where the author allowed it, needs a
+      reason, and records the person and the reason.
+- [ ] A run that reaches the step of a disabled, deleted or switched-off agent waits
+      for the reviewer instead of failing.
 - [ ] An MCP server classed `external-write` can be picked and run in a flow, with
       the same badge and its class on the audit row.
 - [ ] An agent disabled while a task waits is sent
@@ -160,6 +173,7 @@ migration.
 
 ## 11. Out of scope / future work
 
+- Approval before external MCP tool calls.
 - Per-agent limits on which fields an external agent may receive.
 - Agents as tools in conversational steps and AI tasks.
 - Push updates from agents, file exchange and gRPC.

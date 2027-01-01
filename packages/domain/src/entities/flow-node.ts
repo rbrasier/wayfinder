@@ -150,10 +150,19 @@ export type AiTaskReviewer =
 // uses, so `nodeFieldSet`, the record card and approver edits read an AI task's
 // result without knowing it came from one.
 // Who does an AI task (ADR-071 §1). `agentId` is null only after an import that
-// could not match the agent.
+// could not match the agent. `sendsWithoutApproval` sends to an external agent
+// without asking a person first; absent means a person is asked. `allowsNoResult`
+// lets the reviewer carry on without a result when the agent gives none; absent
+// means they may not.
 export type AiTaskPerformer =
   | { kind: "wayfinder" }
-  | { kind: "agent"; agentId: string | null; timeLimitMinutes: number };
+  | {
+      kind: "agent";
+      agentId: string | null;
+      timeLimitMinutes: number;
+      sendsWithoutApproval?: boolean;
+      allowsNoResult?: boolean;
+    };
 
 export interface AiTaskNodeConfig {
   instruction: string;

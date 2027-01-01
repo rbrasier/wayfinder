@@ -22,6 +22,8 @@ import {
 } from "../../approvals/__fixtures__/approval-doubles";
 import type { UnattendedIncident } from "../../notifications/notify-unattended-incident";
 import { AdvanceAgentTasks } from "../advance-agent-tasks";
+import { ApproveAgentRequest, DeclineAgentRequest } from "../approve-agent-request";
+import { ContinueWithoutResult } from "../continue-without-result";
 import { ConfirmAgentResult, DraftAgentResult } from "../enter-agent-result";
 import { ReplyToAgent } from "../reply-to-agent";
 import { RetryAgentTask } from "../retry-agent-task";
@@ -104,7 +106,7 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
     current: {
       id: "agent-1",
       label: "Fraud check",
-      classification: "external",
+      classification: "internal",
       status: "active",
     } as RemoteAgent | null,
   };
@@ -147,6 +149,12 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
   const languageModel = new StubLanguageModel(modelReply);
   const reportingLines = new StubResolver({ unresolved: true } as never);
   const person = { agentTasks, sessions, auditLogger, now };
+  const incidentNotifier = {
+    execute: async (incident: UnattendedIncident) => {
+      incidents.push(incident);
+      return ok(null);
+    },
+  };
 
   const useCases = {
     start: new StartAgentTask({
@@ -166,12 +174,7 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
       unitOfWork,
       graph,
       reportingLines,
-      incidents: {
-        execute: async (incident) => {
-          incidents.push(incident);
-          return ok(null);
-        },
-      },
+      incidents: incidentNotifier,
       continueRun: async (sessionId) => {
         continued.push(sessionId);
         return ok(undefined);
@@ -181,6 +184,9 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
       newId,
       now,
     }),
+    approve: new ApproveAgentRequest(person),
+    decline: new DeclineAgentRequest({ ...person, graph, reportingLines, incidents: incidentNotifier }),
+    continueWithout: new ContinueWithoutResult({ ...person, unitOfWork, graph }),
     reply: new ReplyToAgent(person),
     draft: new DraftAgentResult({ ...person, languageModel }),
     confirm: new ConfirmAgentResult({ ...person, unitOfWork }),
@@ -197,6 +203,9 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
       config,
       performer: config.performer as never,
     });
+  const markExternal = () => {
+    agent.current = { ...agent.current!, classification: "external" };
+  };
   const latest = () => [...agentTasks.rows.values()].at(-1)!;
   // Starts the step and has the agent reply once.
   const reach = async (first: Result<RemoteAgentSnapshot>) => {
@@ -215,6 +224,7 @@ export const buildAgentTaskHarness = (sessionOverrides: Partial<Session> = {}, c
     session: () => sessions.rows.get("session-1")!,
     updateSession: (patch: Partial<Session>) => sessions.add({ ...sessions.rows.get("session-1")!, ...patch }),
     agent,
+    markExternal,
     agentUse,
     agentTasks,
     messages,

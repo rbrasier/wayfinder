@@ -23,6 +23,11 @@ export interface PendingAgentTask {
 
 const agentTaskMessage = (task: PendingAgentTask): string => {
   const needed = task.neededName ?? "the person responsible";
+  if (task.state === "needs_approval") {
+    return task.isViewer
+      ? `Your approval is needed before anything is sent to ${task.agentName}.`
+      : `Waiting for ${needed} to approve sending this to ${task.agentName}.`;
+  }
   if (task.state === "needs_reply") {
     return task.isViewer
       ? `${task.agentName} has a question for you.`
@@ -30,8 +35,8 @@ const agentTaskMessage = (task: PendingAgentTask): string => {
   }
   if (task.state === "needs_result") {
     return task.isViewer
-      ? `${task.agentName} could not finish this task. It needs a result from you.`
-      : `Waiting for ${needed} to enter the result, because ${task.agentName} could not finish it.`;
+      ? "This step needs a result from you."
+      : `Waiting for ${needed} to enter this step's result.`;
   }
   return `Waiting for ${task.agentName}…`;
 };

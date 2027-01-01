@@ -29,6 +29,8 @@ export class InMemoryAgentTasks implements IAgentTaskRepository {
     if (taken) return err(domainError("CONFLICT", "This step has already been handed to its agent."));
     const created: AgentTask = {
       ...task,
+      approvedByUserId: task.approvedByUserId ?? null,
+      approvedAt: task.approvedAt ?? null,
       id: `task-${(this.sequence += 1)}`,
       state: "queued",
       outboundMessageId: null,

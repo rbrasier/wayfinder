@@ -14,7 +14,8 @@ export type StepOutputSupplier =
       classification: AgentClassification;
       taskId: string | null;
     }
-  | { kind: "person"; userId: string };
+  // `noResultReason` is set when the person carried on with the fields left blank.
+  | { kind: "person"; userId: string; noResultReason?: string };
 
 export interface StepOutputField {
   key: string;

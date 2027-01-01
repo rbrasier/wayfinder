@@ -49,6 +49,16 @@ export const MAX_AGENT_TIME_LIMIT_MINUTES = 10_080;
 export const aiTaskPerformerOf = (config: Pick<AiTaskNodeConfig, "performer">): AiTaskPerformer =>
   config.performer ?? { kind: "wayfinder" };
 
+export const asksBeforeSendingToAgent = (config: Pick<AiTaskNodeConfig, "performer">): boolean => {
+  const performer = aiTaskPerformerOf(config);
+  return performer.kind === "agent" && performer.sendsWithoutApproval !== true;
+};
+
+export const allowsNoAgentResult = (config: Pick<AiTaskNodeConfig, "performer">): boolean => {
+  const performer = aiTaskPerformerOf(config);
+  return performer.kind === "agent" && performer.allowsNoResult === true;
+};
+
 const agentProblems = (
   config: AiTaskNodeConfig,
   performer: Extract<AiTaskPerformer, { kind: "agent" }>,

@@ -1,6 +1,9 @@
 import {
   AdvanceAgentTasks,
+  ApproveAgentRequest,
   ConfirmAgentResult,
+  ContinueWithoutResult,
+  DeclineAgentRequest,
   DeleteRemoteAgent,
   DraftAgentResult,
   IsFeatureEnabled,
@@ -102,6 +105,18 @@ export const buildAgents = (deps: AgentDependencies) => {
       setRemoteAgentStatus: new SetRemoteAgentStatus(remoteAgents),
       deleteRemoteAgent: new DeleteRemoteAgent(remoteAgents),
       testRemoteAgent: new TestRemoteAgent(remoteAgents, client),
+      approveAgentRequest: new ApproveAgentRequest(person),
+      declineAgentRequest: new DeclineAgentRequest({
+        ...person,
+        graph: deps.graph,
+        reportingLines: deps.reportingLines,
+        incidents: deps.incidents,
+      }),
+      continueWithoutAgentResult: new ContinueWithoutResult({
+        ...person,
+        graph: deps.graph,
+        unitOfWork: deps.unitOfWork,
+      }),
       replyToAgent: new ReplyToAgent(person),
       draftAgentResult: new DraftAgentResult({ ...person, languageModel: deps.languageModel }),
       confirmAgentResult: new ConfirmAgentResult({ ...person, unitOfWork: deps.unitOfWork }),

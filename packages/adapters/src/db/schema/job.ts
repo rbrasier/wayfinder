@@ -112,7 +112,17 @@ export const job_agent_tasks = pgTable(
     attempt: integer("attempt").notNull(),
     correlation_id: text("correlation_id").notNull(),
     state: text("state", {
-      enum: ["queued", "sending", "working", "needs_reply", "needs_result", "succeeded", "retried", "stopped"],
+      enum: [
+        "queued",
+        "sending",
+        "working",
+        "needs_approval",
+        "needs_reply",
+        "needs_result",
+        "succeeded",
+        "retried",
+        "stopped",
+      ],
     })
       .notNull()
       .default("queued"),
@@ -124,6 +134,9 @@ export const job_agent_tasks = pgTable(
     draft_result: jsonb("draft_result").$type<AgentFieldValues>(),
     failure_reason: text("failure_reason"),
     actor_id: uuid("actor_id").references(() => core_users.id, { onDelete: "set null" }),
+    // Who agreed to an external agent being sent the request.
+    approved_by_user_id: uuid("approved_by_user_id").references(() => core_users.id, { onDelete: "set null" }),
+    approved_at: timestamp("approved_at", { withTimezone: true }),
     awaiting_user_id: uuid("awaiting_user_id").references(() => core_users.id, { onDelete: "set null" }),
     deadline_at: timestamp("deadline_at", { withTimezone: true }).notNull(),
     waiting_since: timestamp("waiting_since", { withTimezone: true }),

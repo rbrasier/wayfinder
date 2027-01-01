@@ -220,6 +220,9 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
   const agentTask = agentTaskQuery.data?.nodeId === currentNodeId ? agentTaskQuery.data : null;
   const needsViewerForAgent =
     agentTask !== null && agentTask.isViewer && isAgentTaskWaitingOnPerson(agentTask.state);
+  // Approving is a card in the chat; the other two need somewhere to type.
+  const agentApproval = needsViewerForAgent && agentTask.state === "needs_approval" ? agentTask : null;
+  const showsAgentPanel = needsViewerForAgent && agentApproval === null;
   const automationState = automationStepState({
     agentTask,
     nodeType: currentNode?.type ?? null,
@@ -652,6 +655,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
           void utils.session.get.invalidate({ sessionId });
           void pendingReviewQuery.refetch();
         }}
+        onAgentApprovalDecided={refreshAgentTask}
         backgroundActivity={stepActivity ? consultingLabel(stepActivity.sources) : null}
         pendingAutomation={
           automationState && currentNode
@@ -659,6 +663,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
                 message: automationState.message,
                 stepName: currentNode.name,
                 reviewApprovalId: automationState.reviewApprovalId ?? null,
+                agentApproval,
               }
             : null
         }
@@ -719,16 +724,17 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
 
         {/* Shown whether or not the viewer may otherwise write here: a reviewer who is
             only reading the chat is still the person the agent's task needs. */}
-        {needsViewerForAgent && session.status === "active" && (
+        {showsAgentPanel && session.status === "active" && (
           <AgentTaskPanel
             sessionId={sessionId}
             task={agentTask}
+            stepConfig={currentNodeConfig ?? {}}
             onChanged={refreshAgentTask}
             onFinished={isReadOnly ? () => router.push("/chats") : refreshAgentTask}
           />
         )}
 
-        {!isReadOnly && !isApprovalGate && !needsViewerForAgent && (
+        {!isReadOnly && !isApprovalGate && !showsAgentPanel && (
           <ChatComposer
             sessionId={sessionId}
             value={input}

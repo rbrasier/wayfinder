@@ -187,6 +187,15 @@ describe("NotifyUnattendedIncident — an agent waiting for a person", () => {
     expect(outbox.rows[0]!.trigger).toBe("agent_task_needs_person");
   });
 
+  it("asks the reviewer to approve what an external agent would be sent", async () => {
+    const { notifier, sender } = build();
+
+    await notifier.execute({ ...incident, need: "approval", incidentId: "task-1:approval:0" });
+
+    expect(sender.sent[0]!.subject).toBe("'Score fraud risk' needs your approval before it goes to Fraud check");
+    expect(sender.sent[0]!.text).toContain("Nothing has been sent yet");
+  });
+
   it("tells the reviewer what they can do when the agent could not finish", async () => {
     const { notifier, sender } = build();
 

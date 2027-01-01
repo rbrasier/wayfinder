@@ -82,7 +82,7 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     key: "admin:technical",
     label: "Technical administration",
     description:
-      "Use the technical admin screens: Configuration (AI, integrations, storage, notifications, branding), Flags, Errors, Schedules, Skills, MCP Servers and Event Watch.",
+      "Use the technical admin screens: Configuration (AI, integrations, storage, notifications, branding), Flags, Errors, Schedules, Skills, MCP Servers, Agents and Event Watch.",
   },
   {
     key: "admin:users",

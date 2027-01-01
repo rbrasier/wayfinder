@@ -132,7 +132,7 @@ describe("AdvanceAgentTasks — answers", () => {
       kind: "agent",
       agentId: "agent-1",
       agentName: "Fraud check",
-      classification: "external",
+      classification: "internal",
       taskId: "remote-1",
     };
     expect(harness.stepOutputs.rows[0]!.fields).toEqual([

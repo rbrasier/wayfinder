@@ -80,7 +80,7 @@ kind.
 | `agent_id` | FK `admin_agents`, `ON DELETE SET NULL`; `agent_name` and `agent_classification` keep the label and class at the start |
 | `attempt` | integer from 1 |
 | `correlation_id` | key of the `pendingExecutions` entry |
-| `state` | `queued`, `sending`, `working`, `needs_reply`, `needs_result`, `succeeded`, `retried`, `stopped` |
+| `state` | `queued`, `sending`, `working`, `needs_approval`, `needs_reply`, `needs_result`, `succeeded`, `retried`, `stopped` |
 | `request` | jsonb: instruction, inputs, output fields |
 | `outbound_message_id`, `remote_task_id`, `remote_context_id` | text |
 | `exchange` | jsonb: messages each way, with time and sender |
@@ -88,6 +88,9 @@ kind.
 | `failure_reason` | text |
 | `actor_id`, `awaiting_user_id` | FK `core_users`, `ON DELETE SET NULL` |
 | `deadline_at`, `waiting_since`, `last_polled_at`, `claimed_at`, `finished_at`, `consumed_at` | timestamptz |
+
+Added after the build, by migration 0066: `approved_by_user_id` and `approved_at`, both
+null until a person approves sending to an external agent.
 
 `UNIQUE (session_id, node_id, attempt)`; plain index on `(state, last_polled_at)`.
 

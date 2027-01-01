@@ -24,6 +24,6 @@ describe("agentTaskDueCondition", () => {
 
   it("finds a finished task the run has not moved past, and one whose session moved on", () => {
     expect(sql).toMatch(/= 'succeeded' AND "job_agent_tasks"\."consumed_at" IS NULL/);
-    expect(sql).toMatch(/IN \('working', 'needs_reply', 'needs_result'\) AND EXISTS/);
+    expect(sql).toMatch(/IN \('working', 'needs_approval', 'needs_reply', 'needs_result'\) AND EXISTS/);
   });
 });

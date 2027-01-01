@@ -95,7 +95,7 @@ export function AiTaskPerformerFields({ form, onChange, problems }: AiTaskPerfor
                 External
               </span>
               This agent is run outside your organisation. The instruction and the inputs you pick
-              are sent to it.
+              are sent to it{performer.asksBeforeSending ? ", once a person has approved it." : " without asking anyone first."}
             </p>
           )}
 

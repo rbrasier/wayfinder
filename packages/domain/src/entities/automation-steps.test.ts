@@ -4,6 +4,8 @@ import {
   aiTaskConfidenceThresholdOf,
   aiTaskInputModeOf,
   aiTaskPerformerOf,
+  allowsNoAgentResult,
+  asksBeforeSendingToAgent,
   isEmailAddressAllowed,
   meetsConfidenceThreshold,
   renderMessageTemplate,
@@ -102,6 +104,16 @@ describe("validateAiTaskNodeConfig", () => {
 
     it("treats a config with no performer as done by Wayfinder's AI", () => {
       expect(aiTaskPerformerOf(aiTaskConfig())).toEqual({ kind: "wayfinder" });
+    });
+
+    it("asks before sending and needs a result, unless the author says otherwise", () => {
+      const agent = { kind: "agent" as const, agentId: "agent-1", timeLimitMinutes: 60 };
+      const relaxed = { ...agent, sendsWithoutApproval: true, allowsNoResult: true };
+
+      expect(asksBeforeSendingToAgent({ performer: agent })).toBe(true);
+      expect(allowsNoAgentResult({ performer: agent })).toBe(false);
+      expect(asksBeforeSendingToAgent({ performer: relaxed })).toBe(false);
+      expect(allowsNoAgentResult({ performer: relaxed })).toBe(true);
     });
 
     it("accepts a complete config and ignores the threshold", () => {

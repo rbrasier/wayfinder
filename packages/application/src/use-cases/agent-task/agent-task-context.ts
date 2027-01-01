@@ -2,6 +2,7 @@ import {
   isUnattendedOrigin,
   ok,
   type AgentTask,
+  type AgentTaskNeed,
   type AiTaskNodeConfig,
   type FlowNode,
   type IReportingLineResolver,
@@ -26,16 +27,17 @@ export const findTaskNode = async (
   return ok(resolved.data.nodes.find((node) => node.id === task.nodeId) ?? null);
 };
 
-// Who the agent waits for (ADR-071 §6). A question in a manual run goes to the
-// person the step was started for; everything else goes to the step's reviewer.
+// Who the agent waits for (ADR-071 §6). In a manual run, approval to send and a
+// question go to the person the step was started for; everything else goes to the
+// step's reviewer.
 export const resolvePersonNeeded = async (
   reportingLines: IReportingLineResolver,
-  need: "reply" | "result",
+  need: AgentTaskNeed,
   task: AgentTask,
   session: Session,
   node: FlowNode | null,
 ): Promise<string> => {
-  if (need === "reply" && !isUnattendedOrigin(session.origin)) return task.actorId ?? session.userId;
+  if (need !== "result" && !isUnattendedOrigin(session.origin)) return task.actorId ?? session.userId;
   const reviewer = (node?.config as unknown as Partial<AiTaskNodeConfig> | undefined)?.reviewer;
   return reviewer ? resolveTaskReviewer(reportingLines, reviewer, session.userId) : session.userId;
 };

@@ -23,7 +23,13 @@ a question. An A2A answer carries no standard confidence score.
 ```typescript
 export type AiTaskPerformer =
   | { kind: "wayfinder" }
-  | { kind: "agent"; agentId: string | null; timeLimitMinutes: number };
+  | {
+      kind: "agent";
+      agentId: string | null;
+      timeLimitMinutes: number;
+      sendsWithoutApproval?: boolean; // absent: a person approves first (§2)
+      allowsNoResult?: boolean; // absent: a result is always needed (§6)
+    };
 ```
 
 `AiTaskNodeConfig` gains `performer?: AiTaskPerformer`, read through
@@ -54,8 +60,20 @@ authors as an **External** badge and is recorded, as it stood at the time, on th
 task row, the stored result (`suppliedBy`) and every audit row. New agents default
 to `external`, so an unlabelled agent is marked as the riskier kind.
 
-A **disabled** agent is refused at publish, when the step starts, and again before
-**every** message, because an admin may disable it while a task waits.
+**Nothing goes to an external agent until a person approves it** (requested on
+2026-12-31, after comments on issue #450). They see the whole request and choose
+**Approve and send** or **Don't send**. The check is made in the worker just before
+the first message, against the agent as it is then, so an agent marked external
+while the task waited is covered. It is on unless the author turns it off in the
+step's Advanced section. A reply needs no second approval, because a person types it
+knowing it is sent, and a retry of an approved request carries the approval over. MCP
+servers are not covered: a tool call is made by Wayfinder's model in the middle of a
+turn, which needs its own design.
+
+A **disabled** agent is refused at publish and again before **every** message,
+because an admin may disable it while a task waits. A run that reaches the step of a
+disabled, deleted or switched-off agent does not fail: the task is created and goes
+straight to the reviewer, as it does when this happens mid-task.
 
 The whole feature is behind the experimental flag **`a2a_agents`**, off by default
 (ADR-022; decided by the requester on 2026-12-29). The same check that refuses a
@@ -90,8 +108,8 @@ pick the step up.
 
 ```
 queued → sending → working → succeeded
-                     ↕
-                 needs_reply
+   ↕                 ↕
+needs_approval   needs_reply
 any open state → needs_result → succeeded | retried | stopped
 ```
 
@@ -149,26 +167,33 @@ a cut result. In later prompts the values are wrapped and labelled as data.
 
 `job_agent_tasks.awaiting_user_id` names who is needed:
 
-- **Question, manual run**: the user the step was started for.
-- **Question, unattended run**: the step's reviewer.
+- **Approval or question, manual run**: the user the step was started for.
+- **Approval or question, unattended run**: the step's reviewer.
 - **Result**: the step's reviewer.
 
 The reviewer is resolved as for an AI task, falling back to the run owner. No
 approval row is raised: the person supplies something rather than deciding on it.
-They are emailed under a new notification trigger, `agent_task_needs_person`.
+They are emailed under a new notification trigger, `agent_task_needs_person`, except
+for an approval in a manual run, where they are already in the chat.
 
 The composer posts to `agentTask.reply` or `agentTask.draftResult`, not the chat
 stream route. That route now refuses any turn on an AI task or Email step, so a
 message can never run as a conversation there.
 
+- **Approve** and **Don't send** are a card in the chat, like a generated document's.
+  Approving records who and when on the task. Not sending moves the task to
+  `needs_result`.
 - **Reply** is sent to the agent word for word under the same task.
 - **Draft result** has Wayfinder's model read the typed text into the output
   fields. Nothing is stored as the result until the person confirms the fields,
   which they can edit first.
+- **Continue without a result** stores empty fields with the person and their reason.
+  Offered only when the author allowed it in the step's Advanced section.
 - **Retry** closes the attempt and starts the next. **Stop** cancels the session.
 
 Each procedure checks that the caller is `awaiting_user_id` on an open task. That
-person also gets read access to the session while the task is open. They get no
+person, and whoever approved sending it, also get read access to the session while the
+task is open. They get no
 participant row, so the permission ends with the task.
 
 ### 7. Provenance and audit
@@ -184,7 +209,7 @@ suppliedBy?:
       classification: AgentClassification;
       taskId: string | null;
     }
-  | { kind: "person"; userId: string };
+  | { kind: "person"; userId: string; noResultReason?: string };
 ```
 
 It is additive JSON, so no migration. The exchange lives on the task row and
@@ -193,8 +218,9 @@ every send, successful or not. The exchange holds
 case details, so finished tasks are deleted on the "Session messages" retention
 window and respect session legal holds. Open tasks are never swept.
 
-Person actions write `agent.task.replied`,
-`agent.task.result_entered`, `agent.task.retried` and `agent.task.stopped`.
+Person actions write `agent.task.approved`, `agent.task.declined`, `agent.task.replied`,
+`agent.task.result_entered`, `agent.task.continued_without_result` (with the reason),
+`agent.task.retried` and `agent.task.stopped`.
 
 ### 8. Continuing the run
 
@@ -241,8 +267,9 @@ an agent, so other archives still open in older installs.
 **Negative**
 
 - Case details can leave the organisation when an author picks an external agent or
-  MCP server. The badge and audit row make that visible; nothing prevents it except
-  not registering the system, or disabling it.
+  MCP server. For an agent a person approves it each time, unless the author turned
+  that off. For an MCP server the badge and audit row make it visible, and nothing
+  prevents it except not registering the server, or disabling it.
 - An AI task now has three reasons to wait: a review, an agent, or a person
   helping an agent. The chat and run status must tell them apart.
 - An answer is noticed on the next tick, so up to a minute late by default. Installs

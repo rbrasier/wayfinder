@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { AdvancedSection } from "./advanced-section";
+import { AgentAdvancedFields } from "./agent-advanced-fields";
 import { AiTaskPerformerFields } from "./ai-task-performer-fields";
 import { AiTaskReviewerFields } from "./ai-task-reviewer-fields";
 import {
@@ -230,7 +231,7 @@ export function AiTaskConfigForm({
       />
 
       {usesAgent ? (
-        <div className="space-y-4">
+        <>
           <AiTaskReviewerFields
             label="If the agent cannot finish, ask"
             reviewer={form.reviewer}
@@ -239,7 +240,10 @@ export function AiTaskConfigForm({
             onReviewerPicked={onReviewerPicked}
             problems={messagesFor("reviewer")}
           />
-        </div>
+          <AdvancedSection>
+            <AgentAdvancedFields performer={form.performer} onChange={(performer) => set("performer", performer)} />
+          </AdvancedSection>
+        </>
       ) : (
         <AdvancedSection openWhen={Boolean(invalid("threshold") || invalid("reviewer"))}>
           <div className="flex items-start justify-between gap-4">

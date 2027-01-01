@@ -34,7 +34,7 @@ describe("aiTaskFormFromConfig", () => {
     const form = aiTaskFormFromConfig({});
 
     expect(form).toEqual({
-      performer: { kind: "wayfinder", agentId: "", timeLimitMinutes: 60 },
+      performer: { kind: "wayfinder", agentId: "", timeLimitMinutes: 60, asksBeforeSending: true, allowsNoResult: false },
       instruction: "",
       acceptAllInputs: true,
       inputs: [],
@@ -78,7 +78,13 @@ describe("aiTaskFormFromConfig with a field saved without its raw line", () => {
 
 describe("aiTaskConfigFromForm", () => {
   const form = {
-    performer: { kind: "wayfinder" as const, agentId: "", timeLimitMinutes: 60 },
+    performer: {
+      kind: "wayfinder" as const,
+      agentId: "",
+      timeLimitMinutes: 60,
+      asksBeforeSending: true,
+      allowsNoResult: false,
+    },
     instruction: "Summarise.",
     acceptAllInputs: false,
     inputs: [
@@ -260,6 +266,14 @@ describe("an AI task given to an agent", () => {
     const { config } = aiTaskConfigFromForm(form, context);
 
     expect(aiTaskFormFromConfig(config as unknown as Record<string, unknown>).performer).toEqual(form.performer);
+  });
+
+  it("saves the approval and no-result choices only when they differ from the safe default", () => {
+    const relaxed = { ...form, performer: { ...form.performer, asksBeforeSending: false, allowsNoResult: true } };
+    const { config } = aiTaskConfigFromForm(relaxed, context);
+
+    expect(config.performer).toMatchObject({ sendsWithoutApproval: true, allowsNoResult: true });
+    expect(aiTaskFormFromConfig(config as unknown as Record<string, unknown>).performer).toEqual(relaxed.performer);
   });
 
   it("asks for an agent first when none is chosen", () => {

@@ -4,6 +4,8 @@ import {
   SUGGESTED_AI_TASK_REVIEW_THRESHOLD,
   aiTaskInputModeOf,
   aiTaskPerformerOf,
+  allowsNoAgentResult,
+  asksBeforeSendingToAgent,
   validateAiTaskNodeConfig,
   validateEmailNodeConfig,
   type AiTaskNodeConfig,
@@ -32,12 +34,15 @@ export type AiTaskInputSource = Extract<
   { kind: "step_field" } | { kind: "trigger_input" }
 >;
 
-// Who does the task (ADR-071 §1). The agent and time limit are kept while the author
+// Who does the task (ADR-071 §1). The agent's settings are kept while the author
 // switches back and forth, but saved only when an agent is chosen.
 export interface AiTaskPerformerForm {
   kind: "wayfinder" | "agent";
   agentId: string;
   timeLimitMinutes: number;
+  // Whether a person approves before an external agent is sent anything.
+  asksBeforeSending: boolean;
+  allowsNoResult: boolean;
 }
 
 export interface AiTaskForm {
@@ -75,9 +80,21 @@ const isInputSource = (source: FieldValueSource | undefined): source is AiTaskIn
 const performerFormFrom = (config: Record<string, unknown>): AiTaskPerformerForm => {
   const performer = aiTaskPerformerOf(config as unknown as AiTaskNodeConfig);
   if (performer.kind === "wayfinder") {
-    return { kind: "wayfinder", agentId: "", timeLimitMinutes: DEFAULT_AGENT_TIME_LIMIT_MINUTES };
+    return {
+      kind: "wayfinder",
+      agentId: "",
+      timeLimitMinutes: DEFAULT_AGENT_TIME_LIMIT_MINUTES,
+      asksBeforeSending: true,
+      allowsNoResult: false,
+    };
   }
-  return { kind: "agent", agentId: performer.agentId ?? "", timeLimitMinutes: performer.timeLimitMinutes };
+  return {
+    kind: "agent",
+    agentId: performer.agentId ?? "",
+    timeLimitMinutes: performer.timeLimitMinutes,
+    asksBeforeSending: asksBeforeSendingToAgent({ performer }),
+    allowsNoResult: allowsNoAgentResult({ performer }),
+  };
 };
 
 export const aiTaskFormFromConfig = (config: Record<string, unknown>): AiTaskForm => {
@@ -205,6 +222,8 @@ export const aiTaskConfigFromForm = (
             kind: "agent" as const,
             agentId: form.performer.agentId || null,
             timeLimitMinutes: form.performer.timeLimitMinutes,
+            ...(form.performer.asksBeforeSending ? {} : { sendsWithoutApproval: true }),
+            ...(form.performer.allowsNoResult ? { allowsNoResult: true } : {}),
           },
         }
       : {}),

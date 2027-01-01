@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { isAgentTaskOpen, type AgentTask, type Result } from "@wayfinder/domain";
+import { MAX_NO_RESULT_REASON_CHARS } from "@wayfinder/application";
+import { isAgentTaskOpen, type AgentTask, type Result, type TemplateField } from "@wayfinder/domain";
 import { kickAgentTask } from "@/lib/automation/agent-tasks";
 import { accessError, authorizeSessionAccess } from "@/lib/session-access";
 import { authenticatedProcedure, canOversee, router, type TrpcContext } from "../trpc";
@@ -9,6 +10,18 @@ import { toTrpcError } from "../trpc-errors";
 const byTask = z.object({ taskId: z.string().guid() });
 const typedText = z.string().min(1).max(20_000);
 const fieldValues = z.record(z.string(), z.union([z.string(), z.array(z.record(z.string(), z.string()))]));
+
+const outputLabel = (field: TemplateField): string => {
+  const choices = field.options ?? field.itemFields?.map((item) => item.label) ?? [];
+  return choices.length > 0 ? `${field.label} (${choices.join(", ")})` : field.label;
+};
+
+// Everything an external agent would be sent, for the person deciding whether to.
+const requestView = ({ request }: AgentTask) => ({
+  instruction: request.instruction,
+  inputs: request.inputs.map(({ label, value }) => ({ label, value })),
+  outputLabels: request.outputFields.map(outputLabel),
+});
 
 const settle = (ctx: TrpcContext, result: Result<AgentTask>) => {
   if (result.error) throw toTrpcError(result.error);
@@ -54,11 +67,31 @@ export const agentTaskRouter = router({
         failureReason: task.failureReason,
         neededName: needed.error ? null : (needed.data?.name ?? null),
         isViewer,
+        wasSent: task.outboundMessageId !== null,
+        request: isViewer && task.state === "needs_approval" ? requestView(task) : null,
         exchange: task.exchange.filter((entry) => entry.from !== "wayfinder").map(({ at, from, text }) => ({ at, from, text })),
         fields: isViewer ? task.request.outputFields : [],
         draftResult: isViewer ? task.draftResult : null,
       };
     }),
+
+  approve: authenticatedProcedure
+    .input(byTask)
+    .mutation(async ({ ctx, input }) =>
+      settle(ctx, await ctx.container.useCases.approveAgentRequest.execute({ ...input, userId: ctx.userId })),
+    ),
+
+  decline: authenticatedProcedure
+    .input(byTask)
+    .mutation(async ({ ctx, input }) =>
+      settle(ctx, await ctx.container.useCases.declineAgentRequest.execute({ ...input, userId: ctx.userId })),
+    ),
+
+  continueWithoutResult: authenticatedProcedure
+    .input(byTask.extend({ reason: z.string().min(1).max(MAX_NO_RESULT_REASON_CHARS) }))
+    .mutation(async ({ ctx, input }) =>
+      settle(ctx, await ctx.container.useCases.continueWithoutAgentResult.execute({ ...input, userId: ctx.userId })),
+    ),
 
   reply: authenticatedProcedure
     .input(byTask.extend({ text: typedText }))

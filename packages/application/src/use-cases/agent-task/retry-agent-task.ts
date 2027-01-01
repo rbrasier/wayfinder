@@ -64,6 +64,9 @@ export class RetryAgentTask {
         correlationId: this.dependencies.newId(),
         request: task.request,
         actorId: task.actorId,
+        // The same request to the same agent, so an approval given for it still holds.
+        approvedByUserId: task.approvedByUserId,
+        approvedAt: task.approvedAt,
         deadlineAt: new Date(now.getTime() + timeLimitMinutes * 60_000),
       },
       {

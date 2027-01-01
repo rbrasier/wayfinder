@@ -1,6 +1,4 @@
 import {
-  domainError,
-  err,
   isAgentTaskOpen,
   ok,
   type AgentTask,
@@ -43,6 +41,8 @@ export interface StartAgentTaskDependencies {
   now: () => Date;
 }
 
+const UNREGISTERED_NAME = "Unregistered agent";
+
 const transcriptOf = (messages: SessionMessage[]): string =>
   messages
     .filter((message) => message.role === "user" || message.role === "assistant")
@@ -64,8 +64,9 @@ export class StartAgentTask {
 
     const found = await findCallableAgent(this.dependencies.agentLookup, input.performer.agentId);
     if (found.error) return found;
-    const { agent, unavailable } = found.data;
-    if (!agent) return err(domainError("VALIDATION_FAILED", unavailable));
+    // One that may not be called still gets its task: the worker finds the same and
+    // asks the reviewer, where refusing here would fail the run.
+    const agent = found.data.agent ?? found.data.registered;
     const request = await this.buildRequest(input);
     if (request.error) return request;
 
@@ -74,9 +75,10 @@ export class StartAgentTask {
       sessionId: input.session.id,
       flowId: input.flow.id,
       nodeId: input.node.id,
-      agentId: agent.id,
-      agentName: agent.label,
-      agentClassification: agent.classification,
+      agentId: agent?.id ?? null,
+      agentName: agent?.label ?? UNREGISTERED_NAME,
+      // Unknown, so marked as the riskier kind, as an unlabelled agent is.
+      agentClassification: agent?.classification ?? "external",
       attempt: (latest.data?.attempt ?? 0) + 1,
       correlationId: newId(),
       request: request.data,

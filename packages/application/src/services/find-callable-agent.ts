@@ -15,7 +15,8 @@ export interface AgentLookup {
 
 export type CallableAgent =
   | { readonly agent: RemoteAgent; readonly unavailable: null }
-  | { readonly agent: null; readonly unavailable: string };
+  // `registered` is the agent that may not be called, when there still is one.
+  | { readonly agent: null; readonly unavailable: string; readonly registered: RemoteAgent | null };
 
 const SWITCHED_OFF = "Using agents is switched off by an administrator.";
 
@@ -28,13 +29,12 @@ export const findCallableAgent = async (
 ): Promise<Result<CallableAgent>> => {
   const enabled = await lookup.isAgentUseEnabled();
   if (enabled.error) return enabled;
-  if (!enabled.data) return ok({ agent: null, unavailable: SWITCHED_OFF });
 
   const found = agentId ? await lookup.agents.findById(agentId) : ok(null);
   if (found.error) return found;
-  const unavailable = agentUnavailableReason(found.data);
+  const unavailable = enabled.data ? agentUnavailableReason(found.data) : SWITCHED_OFF;
   if (unavailable || !found.data) {
-    return ok({ agent: null, unavailable: unavailable ?? "The agent was not found." });
+    return ok({ agent: null, unavailable: unavailable ?? "The agent was not found.", registered: found.data });
   }
   return ok({ agent: found.data, unavailable: null });
 };

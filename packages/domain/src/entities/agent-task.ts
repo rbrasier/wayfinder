@@ -2,28 +2,31 @@ import type { AgentFieldValues } from "./agent-answer";
 import type { AgentClassification } from "./remote-agent";
 import type { TemplateField } from "./template-field";
 
+// What an agent's task can need from a person: leave to send a request to an
+// external agent, an answer to the agent's question, or the result itself.
+export type AgentTaskNeed = "approval" | "reply" | "result";
+
 // One attempt at an AI task by a registered agent (ADR-071 §3).
 //
 // queued → sending → working → succeeded
-//                      ↕
-//                  needs_reply
+//    ↕                 ↕
+// needs_approval   needs_reply
 // any open state → needs_result → succeeded | retried | stopped
 export type AgentTaskState =
   | "queued"
   | "sending"
   | "working"
-  | "needs_reply"
-  | "needs_result"
+  | `needs_${AgentTaskNeed}`
   | "succeeded"
   | "retried"
   | "stopped";
 
-const OPEN_STATES: readonly AgentTaskState[] = ["queued", "sending", "working", "needs_reply", "needs_result"];
+const WAITING_STATES: readonly AgentTaskState[] = ["needs_approval", "needs_reply", "needs_result"];
+const OPEN_STATES: readonly AgentTaskState[] = ["queued", "sending", "working", ...WAITING_STATES];
 
 export const isAgentTaskOpen = (state: AgentTaskState): boolean => OPEN_STATES.includes(state);
 
-export const isAgentTaskWaitingOnPerson = (state: AgentTaskState): boolean =>
-  state === "needs_reply" || state === "needs_result";
+export const isAgentTaskWaitingOnPerson = (state: AgentTaskState): boolean => WAITING_STATES.includes(state);
 
 export interface AgentTaskRequest {
   instruction: string;
@@ -63,6 +66,9 @@ export interface AgentTask {
   failureReason: string | null;
   // The user the step was started for.
   actorId: string | null;
+  // Who agreed to an external agent being sent the request, and when.
+  approvedByUserId: string | null;
+  approvedAt: Date | null;
   awaitingUserId: string | null;
   deadlineAt: Date;
   waitingSince: Date | null;
@@ -88,7 +94,9 @@ export type NewAgentTask = Pick<
   | "request"
   | "actorId"
   | "deadlineAt"
->;
+> &
+  // Only for a retry, which sends again what was already approved.
+  Partial<Pick<AgentTask, "approvedByUserId" | "approvedAt">>;
 
 export type AgentTaskPatch = Partial<
   Pick<
@@ -100,6 +108,8 @@ export type AgentTaskPatch = Partial<
     | "exchange"
     | "draftResult"
     | "failureReason"
+    | "approvedByUserId"
+    | "approvedAt"
     | "awaitingUserId"
     | "deadlineAt"
     | "waitingSince"

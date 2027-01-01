@@ -77,7 +77,9 @@ export const viewerIsAskedToAct = async (
   const helpsAgent = (agentTasks.error ? [] : agentTasks.data).some(
     (task) =>
       isAgentTaskOpen(task.state) &&
-      (task.awaitingUserId === userId || task.exchange.some((entry) => entry.userId === userId)),
+      (task.awaitingUserId === userId ||
+        task.approvedByUserId === userId ||
+        task.exchange.some((entry) => entry.userId === userId)),
   );
   if (helpsAgent) return true;
   const email = user.error ? null : (user.data?.email ?? null);

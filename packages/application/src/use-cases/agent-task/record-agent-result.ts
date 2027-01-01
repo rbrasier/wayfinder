@@ -13,6 +13,12 @@ import {
 import { clearPendingExecution } from "../../services/pending-executions";
 import { buildStepOutputFields } from "../document/step-output-fields";
 
+// Every output field and nothing else, blank where no value was given.
+export const valuesForFields = (task: AgentTask, values: AgentFieldValues): AgentFieldValues =>
+  Object.fromEntries(
+    task.request.outputFields.map((field) => [field.key, values[field.key] ?? (field.type === "group" ? [] : "")]),
+  );
+
 export interface RecordAgentResultInput {
   task: AgentTask;
   // The states the task may still be in; anything else means someone got there first.

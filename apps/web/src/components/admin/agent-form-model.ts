@@ -1,13 +1,8 @@
 import {
+  credentialChangeFrom,
   oauthFieldsOf,
-  parseCustomHeaders,
   secondsToTimeoutMs,
-  signInChange,
-  signInMethodOf,
-  signInProblems,
-  timeoutMsToSeconds,
-  type OAuthSettingsView,
-  type SignInChange,
+  type CredentialChange,
   type SignInFieldValues,
   type SignInMethod,
 } from "./mcp-server-form-model";
@@ -26,7 +21,7 @@ export const AGENT_CLASSIFICATION_OPTIONS: readonly {
     value: "external",
     label: "External",
     description:
-      "Run by another organisation, or you are not sure. Usable in flows; marked External to authors, on results and on every audit entry.",
+      "Run by another organisation, or you are not sure. Usable in flows; marked External to authors, on results and on every audit entry. A person approves each request before it is sent, unless the step's author switches that off.",
   },
   {
     value: "internal",
@@ -35,10 +30,13 @@ export const AGENT_CLASSIFICATION_OPTIONS: readonly {
   },
 ];
 
-export interface AgentForm {
+export interface AgentDetailsForm {
   label: string;
   cardUrl: string;
   description: string;
+}
+
+export interface AgentRegistrationForm extends AgentDetailsForm {
   classification: AgentClassificationValue;
   timeoutSeconds: string;
   signInMethod: SignInMethod;
@@ -46,67 +44,54 @@ export interface AgentForm {
   customHeaders: string;
 }
 
-export interface SavedAgent {
-  label: string;
-  cardUrl: string;
-  description: string | null;
-  classification: AgentClassificationValue;
-  requestTimeoutMs: number;
-  hasCredential: boolean;
-  oauth: OAuthSettingsView | null;
-}
-
-export const agentFormFrom = (agent: SavedAgent | null): AgentForm => ({
-  label: agent?.label ?? "",
-  cardUrl: agent?.cardUrl ?? "",
-  description: agent?.description ?? "",
-  classification: agent?.classification ?? "external",
-  timeoutSeconds: agent ? timeoutMsToSeconds(agent.requestTimeoutMs) : "30",
-  signInMethod: agent ? signInMethodOf(agent) : "none",
-  signIn: { token: "", oauth: oauthFieldsOf(agent?.oauth ?? null) },
+// A new agent starts as external, so one nobody labelled is marked as the riskier kind.
+export const EMPTY_AGENT_FORM: AgentRegistrationForm = {
+  label: "",
+  cardUrl: "",
+  description: "",
+  classification: "external",
+  timeoutSeconds: "30",
+  signInMethod: "none",
+  signIn: { token: "", oauth: oauthFieldsOf(null) },
   customHeaders: "",
+};
+
+export const hasAgentDetails = (form: AgentDetailsForm): boolean =>
+  form.label.trim() !== "" && form.cardUrl.trim() !== "";
+
+export const agentDetailsFrom = (form: AgentDetailsForm) => ({
+  label: form.label.trim(),
+  cardUrl: form.cardUrl.trim(),
+  description: form.description.trim() || null,
 });
 
-export interface AgentChange extends SignInChange {
-  label: string;
-  cardUrl: string;
-  description: string | null;
+export interface AgentRegistration extends ReturnType<typeof agentDetailsFrom>, CredentialChange {
   classification: AgentClassificationValue;
   requestTimeoutMs: number;
-  customHeaders?: Record<string, string>;
 }
 
-// What to send, or the first thing to fix. Blank secrets and headers are left out,
-// so saving other details never clears them.
-export const agentChangeFrom = (
-  form: AgentForm,
-  current: SavedAgent | null,
-): { change: AgentChange; problem: null } | { change: null; problem: string } => {
-  const currentMethod = current ? signInMethodOf(current) : "none";
+export const INVALID_TIMEOUT = "Enter the request timeout as a whole number of seconds.";
+
+// What registering sends, or the first thing to fix.
+export const agentRegistrationFrom = (
+  form: AgentRegistrationForm,
+): { registration: AgentRegistration; problem: null } | { registration: null; problem: string } => {
   const requestTimeoutMs = secondsToTimeoutMs(form.timeoutSeconds);
-  const headers = parseCustomHeaders(form.customHeaders);
-  const problem =
-    (!form.label.trim() ? "Enter a name for the agent." : null) ??
-    (!form.cardUrl.trim() ? "Enter the Agent Card address." : null) ??
-    (requestTimeoutMs === undefined ? "Enter the request timeout as a whole number of seconds." : null) ??
-    signInProblems(form.signInMethod, form.signIn, currentMethod)[0] ??
-    headers.error;
-  if (problem || requestTimeoutMs === undefined) return { change: null, problem: problem ?? "Check the request timeout." };
+  if (requestTimeoutMs === undefined) return { registration: null, problem: INVALID_TIMEOUT };
+  const credentials = credentialChangeFrom(form.signInMethod, form.signIn, form.customHeaders, "none");
+  if (credentials.problem !== null) return { registration: null, problem: credentials.problem };
   return {
-    problem: null,
-    change: {
-      label: form.label.trim(),
-      cardUrl: form.cardUrl.trim(),
-      description: form.description.trim() || null,
+    registration: {
+      ...agentDetailsFrom(form),
       classification: form.classification,
       requestTimeoutMs,
-      ...signInChange(form.signInMethod, form.signIn, currentMethod),
-      ...(Object.keys(headers.headers).length > 0 ? { customHeaders: headers.headers } : {}),
+      ...credentials.change,
     },
+    problem: null,
   };
 };
 
 export const agentTestSummary = (summary: { name: string; skills: readonly { name: string }[] }): string =>
   summary.skills.length > 0
-    ? `Reached "${summary.name}" — ${summary.skills.map((skill) => skill.name).join(", ")}`
-    : `Reached "${summary.name}"`;
+    ? `OK — ${summary.name}: ${summary.skills.map((skill) => skill.name).join(", ")}`
+    : `OK — ${summary.name}`;

@@ -36,6 +36,8 @@ const toAgentTask = (row: AgentTaskRow): AgentTask => ({
   draftResult: row.draft_result,
   failureReason: row.failure_reason,
   actorId: row.actor_id,
+  approvedByUserId: row.approved_by_user_id,
+  approvedAt: row.approved_at,
   awaitingUserId: row.awaiting_user_id,
   deadlineAt: row.deadline_at,
   waitingSince: row.waiting_since,
@@ -57,6 +59,8 @@ const patchColumns = (patch: AgentTaskPatch): Partial<typeof job_agent_tasks.$in
   exchange: patch.exchange,
   draft_result: patch.draftResult,
   failure_reason: patch.failureReason,
+  approved_by_user_id: patch.approvedByUserId,
+  approved_at: patch.approvedAt,
   awaiting_user_id: patch.awaitingUserId,
   deadline_at: patch.deadlineAt,
   waiting_since: patch.waitingSince,
@@ -84,7 +88,7 @@ export const agentTaskDueCondition = (window: ClaimWindow): SQL => sql`
       OR ${job_agent_tasks.last_polled_at} < ${window.polledBefore.toISOString()}::timestamptz
     ))
     OR (${job_agent_tasks.state} = 'succeeded' AND ${job_agent_tasks.consumed_at} IS NULL)
-    OR (${job_agent_tasks.state} IN ('working', 'needs_reply', 'needs_result') AND ${sessionMovedOn})
+    OR (${job_agent_tasks.state} IN ('working', 'needs_approval', 'needs_reply', 'needs_result') AND ${sessionMovedOn})
   )`;
 
 // The `job_agent_tasks` table (ADR-071 §3). Never throws.
@@ -106,6 +110,8 @@ export class DrizzleAgentTaskRepository implements IAgentTaskRepository {
           correlation_id: task.correlationId,
           request: task.request,
           actor_id: task.actorId,
+          approved_by_user_id: task.approvedByUserId,
+          approved_at: task.approvedAt,
           deadline_at: task.deadlineAt,
         })
         .onConflictDoNothing()

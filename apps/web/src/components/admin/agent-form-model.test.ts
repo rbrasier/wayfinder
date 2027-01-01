@@ -1,60 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { agentChangeFrom, agentFormFrom, agentTestSummary, type SavedAgent } from "./agent-form-model";
+import {
+  agentDetailsFrom,
+  agentRegistrationFrom,
+  agentTestSummary,
+  EMPTY_AGENT_FORM,
+  hasAgentDetails,
+} from "./agent-form-model";
 
-const saved: SavedAgent = {
-  label: "Fraud check",
-  cardUrl: "https://agent.test/.well-known/agent-card.json",
-  description: null,
-  classification: "internal",
-  requestTimeoutMs: 45_000,
-  hasCredential: true,
-  oauth: null,
-};
+const complete = { ...EMPTY_AGENT_FORM, label: " Fraud check ", cardUrl: " https://agent.test/card.json " };
 
-describe("agentFormFrom", () => {
-  it("starts a new agent as external, so an unlabelled one is marked as the riskier kind", () => {
-    expect(agentFormFrom(null)).toMatchObject({ classification: "external", timeoutSeconds: "30", signInMethod: "none" });
+describe("registering an agent", () => {
+  it("starts as external, so an unlabelled one is marked as the riskier kind", () => {
+    expect(EMPTY_AGENT_FORM.classification).toBe("external");
   });
 
-  it("opens a saved agent without its secret", () => {
-    const form = agentFormFrom(saved);
-
-    expect(form).toMatchObject({ label: "Fraud check", timeoutSeconds: "45", signInMethod: "bearer" });
-    expect(form.signIn.token).toBe("");
+  it("needs a label and an address", () => {
+    expect(hasAgentDetails(complete)).toBe(true);
+    expect(hasAgentDetails({ ...complete, label: " " })).toBe(false);
+    expect(hasAgentDetails({ ...complete, cardUrl: "" })).toBe(false);
   });
-});
 
-describe("agentChangeFrom", () => {
-  it("keeps the saved token and headers when they are left blank", () => {
-    const { change } = agentChangeFrom({ ...agentFormFrom(saved), label: " Fraud check 2 " }, saved);
+  it("sends the details, timeout and sign-in", () => {
+    const form = { ...complete, signInMethod: "bearer" as const, signIn: { ...complete.signIn, token: "secret" } };
 
-    expect(change).toEqual({
-      label: "Fraud check 2",
-      cardUrl: saved.cardUrl,
+    expect(agentRegistrationFrom(form).registration).toEqual({
+      label: "Fraud check",
+      cardUrl: "https://agent.test/card.json",
       description: null,
-      classification: "internal",
-      requestTimeoutMs: 45_000,
+      classification: "external",
+      requestTimeoutMs: 30_000,
+      bearerToken: "secret",
     });
   });
 
   it("names the first thing to fix", () => {
-    const form = agentFormFrom(null);
+    expect(agentRegistrationFrom({ ...complete, timeoutSeconds: "soon" }).problem).toMatch(/timeout/);
+    expect(agentRegistrationFrom({ ...complete, signInMethod: "bearer" }).problem).toMatch(/token/);
+    expect(agentRegistrationFrom({ ...complete, customHeaders: "nonsense" }).problem).toMatch(/nonsense/);
+  });
+});
 
-    expect(agentChangeFrom(form, null).problem).toMatch(/name/);
-    expect(agentChangeFrom({ ...form, label: "A" }, null).problem).toMatch(/Agent Card/);
-    const complete = { ...form, label: "A", cardUrl: "https://a.test" };
-    expect(agentChangeFrom({ ...complete, timeoutSeconds: "soon" }, null).problem).toMatch(/timeout/);
-    expect(agentChangeFrom({ ...complete, signInMethod: "bearer" }, null).problem).toMatch(/token/);
-    expect(agentChangeFrom({ ...complete, customHeaders: "nonsense" }, null).problem).toMatch(/nonsense/);
-    expect(agentChangeFrom(complete, null).problem).toBeNull();
+describe("agentDetailsFrom", () => {
+  it("clears a description that was emptied", () => {
+    expect(agentDetailsFrom({ label: "A", cardUrl: "https://a.test", description: " " }).description).toBeNull();
   });
 });
 
 describe("agentTestSummary", () => {
   it("says which agent answered and what it can do", () => {
     expect(agentTestSummary({ name: "Risk bot", skills: [{ name: "Score" }, { name: "Explain" }] })).toBe(
-      'Reached "Risk bot" — Score, Explain',
+      "OK — Risk bot: Score, Explain",
     );
-    expect(agentTestSummary({ name: "Risk bot", skills: [] })).toBe('Reached "Risk bot"');
+    expect(agentTestSummary({ name: "Risk bot", skills: [] })).toBe("OK — Risk bot");
   });
 });

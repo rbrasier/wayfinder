@@ -1,5 +1,6 @@
 import {
   ok,
+  type AgentTaskNeed,
   type IAuditLogger,
   type IEmailSender,
   type INotificationLogRepository,
@@ -22,11 +23,12 @@ import {
 export type UnattendedIncident =
   | { kind: "run_failed"; session: Session; stepName: string; reason: string; incidentId: string }
   | { kind: "awaiting_person"; session: Session; stepName: string; nodeId: string }
-  // The agent doing a step asked a question, or could not give a usable result
-  // (ADR-071 §6). The only alert that may go to someone other than the run owner.
+  // The agent doing a step asked a question, gave no usable result, or is external
+  // and may not be sent anything yet (ADR-071 §6). The only alert that may go to
+  // someone other than the run owner.
   | {
       kind: "agent_task_needs_person";
-      need: "reply" | "result";
+      need: AgentTaskNeed;
       session: Session;
       stepName: string;
       agentName: string;

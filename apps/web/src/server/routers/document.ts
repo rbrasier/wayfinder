@@ -104,7 +104,7 @@ const describeSupplier = async (container: Container, supplier: StepOutputSuppli
     return { kind: supplier.kind, name: supplier.agentName, classification: supplier.classification };
   }
   const names = await resolveUserNames(container, [supplier.userId]);
-  return { kind: supplier.kind, name: names.get(supplier.userId) ?? null };
+  return { kind: supplier.kind, name: names.get(supplier.userId) ?? null, noResultReason: supplier.noResultReason };
 };
 
 const resolveUserNames = async (container: Container, ids: readonly string[]): Promise<Map<string, string>> => {

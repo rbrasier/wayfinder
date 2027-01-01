@@ -176,6 +176,25 @@ export const signInProblems = (method: SignInMethod, values: SignInFieldValues, 
   return problems;
 };
 
+export interface CredentialChange extends SignInChange {
+  customHeaders?: Record<string, string>;
+}
+
+// What changing the saved credentials of an MCP server or an agent sends, or the
+// first thing to fix. Headers left blank are kept.
+export const credentialChangeFrom = (
+  method: SignInMethod,
+  values: SignInFieldValues,
+  headersText: string,
+  current: SignInMethod,
+): { change: CredentialChange; problem: null } | { change: null; problem: string } => {
+  const parsed = parseCustomHeaders(headersText);
+  const problem = parsed.error ?? signInProblems(method, values, current)[0];
+  if (problem) return { change: null, problem };
+  const signIn = signInChange(method, values, current);
+  return { change: headersText.trim() ? { ...signIn, customHeaders: parsed.headers } : signIn, problem: null };
+};
+
 const STATUS_KINDS: readonly StatusKind[] = ["ok", "no-data", "source-unavailable", "upstream-gap"];
 
 export const parseStatusMeanings = (

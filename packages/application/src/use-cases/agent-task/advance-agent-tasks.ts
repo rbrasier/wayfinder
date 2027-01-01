@@ -4,11 +4,14 @@ import {
   agentRequestText,
   mapAgentAnswer,
   MAX_AGENT_ANSWER_CHARS,
+  asksBeforeSendingToAgent,
   ok,
   type AgentExchangeEntry,
   type AgentTask,
+  type AgentTaskNeed,
   type AgentTaskPatch,
   type AgentTaskState,
+  type AiTaskNodeConfig,
   type IAgentTaskRepository,
   type ILogger,
   type IRemoteAgentClient,
@@ -25,7 +28,8 @@ import { findCallableAgent, type AgentLookup } from "../../services/find-callabl
 import { clearPendingExecution } from "../../services/pending-executions";
 import type { SessionGraphDependencies } from "../../services/resolve-session-graph";
 import type { IUnattendedIncidentNotifier } from "../notifications/notify-unattended-incident";
-import { findTaskNode, isSessionOnTask, resolvePersonNeeded } from "./agent-task-context";
+import { findTaskNode, isSessionOnTask } from "./agent-task-context";
+import { askPerson } from "./ask-person";
 import { recordAgentResult } from "./record-agent-result";
 
 export interface AdvanceAgentTasksDependencies {
@@ -114,7 +118,22 @@ export class AdvanceAgentTasks {
       await this.cancelRemote(task, agent);
       return this.askForResult(task, session, `${task.agentName} did not finish within the time limit.`);
     }
+    const needsApproval = await this.needsApproval(task, session, agent);
+    if (needsApproval.error) return needsApproval;
+    if (needsApproval.data) return this.waitForPerson(task, session, "approval", {});
     return task.state === "queued" ? this.send(task, session, agent) : this.poll(task, session, agent);
+  }
+
+  // Nothing goes to an external agent until a person agrees to it, unless the step's
+  // author switched that off (ADR-071 §2). Read from the agent as it is now, so one
+  // marked external while the task waited counts. Replies need no second approval: a
+  // person types each one knowing it is sent.
+  private async needsApproval(task: AgentTask, session: Session, agent: RemoteAgent): Promise<Result<boolean>> {
+    const isFirstSend = task.outboundMessageId === null && task.approvedAt === null;
+    if (agent.classification !== "external" || !isFirstSend) return ok(false);
+    const node = await findTaskNode(this.dependencies.graph, session, task);
+    if (node.error) return node;
+    return ok(!node.data || asksBeforeSendingToAgent(node.data.config as unknown as AiTaskNodeConfig));
   }
 
   private async send(task: AgentTask, session: Session, agent: RemoteAgent): Promise<Result<unknown>> {
@@ -257,29 +276,11 @@ export class AdvanceAgentTasks {
   private async waitForPerson(
     task: AgentTask,
     session: Session,
-    need: "reply" | "result",
+    need: AgentTaskNeed,
     patch: AgentTaskPatch,
   ): Promise<Result<unknown>> {
-    const node = await findTaskNode(this.dependencies.graph, session, task);
-    if (node.error) return node;
-    const personId = await resolvePersonNeeded(this.dependencies.reportingLines, need, task, session, node.data);
-    const waiting = await this.patch(task, {
-      ...patch,
-      state: need === "reply" ? "needs_reply" : "needs_result",
-      awaitingUserId: personId,
-      waitingSince: this.dependencies.now(),
-    });
-    if (waiting.error || !waiting.data) return waiting;
-    await this.dependencies.incidents.execute({
-      kind: "agent_task_needs_person",
-      need,
-      session,
-      stepName: node.data?.name || "a step",
-      agentName: task.agentName,
-      recipientUserId: personId,
-      // A task can stop for several questions; each one is its own incident.
-      incidentId: `${task.id}:${need}:${waiting.data.exchange.length}`,
-    });
+    const waiting = await askPerson(this.dependencies, { task, session, need, patch });
+    if (waiting.data) this.dependencies.onChanged(task.sessionId);
     return waiting;
   }
 

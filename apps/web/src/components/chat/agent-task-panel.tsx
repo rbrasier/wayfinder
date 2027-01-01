@@ -1,29 +1,40 @@
 "use client";
 
 import { useState } from "react";
-import type { inferRouterOutputs } from "@trpc/server";
 import { toast } from "sonner";
+import { allowsNoAgentResult } from "@wayfinder/domain";
 import { Button } from "@/components/ui/button";
-import type { AppRouter } from "@/server/router";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/trpc/client";
+import type { AgentTaskView } from "./agent-approval-card";
 import { AgentResultForm } from "./agent-result-form";
 import { ChatComposer } from "./chat-composer";
-
-type AgentTaskView = NonNullable<inferRouterOutputs<AppRouter>["agentTask"]["current"]>;
 
 interface AgentTaskPanelProps {
   sessionId: string;
   task: AgentTaskView;
+  // The step's own settings, which say whether it may go on with no result.
+  stepConfig: Parameters<typeof allowsNoAgentResult>[0];
   onChanged: () => void;
   // The person has nothing more to do here, so the access they had may be over.
   onFinished: () => void;
 }
 
+type ConfirmableAction = "retry" | "stop" | "no-result";
+
+const ACTION_LABELS: Record<ConfirmableAction, string> = {
+  retry: "Ask the agent",
+  stop: "Stop the run",
+  "no-result": "Continue without a result",
+};
+
 // Takes the composer's place for the person an agent's task needs (ADR-071 §6):
 // what they type goes to the agent as a reply, or becomes the step's result.
-export function AgentTaskPanel({ sessionId, task, onChanged, onFinished }: AgentTaskPanelProps) {
+export function AgentTaskPanel({ sessionId, task, stepConfig, onChanged, onFinished }: AgentTaskPanelProps) {
   const [text, setText] = useState("");
-  const [confirming, setConfirming] = useState<"retry" | "stop" | null>(null);
+  const [confirming, setConfirming] = useState<ConfirmableAction | null>(null);
+  const [reason, setReason] = useState("");
   const isReply = task.state === "needs_reply";
   const onError = (error: { message: string }) => toast.error(error.message);
 
@@ -63,7 +74,26 @@ export function AgentTaskPanel({ sessionId, task, onChanged, onFinished }: Agent
     },
     onError,
   });
-  const isBusy = [reply, draft, confirm, retry, stop].some((mutation) => mutation.isPending);
+  const continueWithout = trpc.agentTask.continueWithoutResult.useMutation({
+    onSuccess: () => {
+      toast.success("Recorded — the flow carries on without a result");
+      onFinished();
+    },
+    onError,
+  });
+  const isBusy = [reply, draft, confirm, retry, stop, continueWithout].some((mutation) => mutation.isPending);
+
+  const confirmation: Record<ConfirmableAction, string> = {
+    retry: task.wasSent
+      ? "The agent may act on both requests. Ask again?"
+      : "The agent has not been sent this request. Ask it now?",
+    stop: "This ends the run and cannot be undone.",
+    "no-result": "Your reason is recorded, and later steps get empty values.",
+  };
+  const act = (action: ConfirmableAction) => {
+    if (action === "no-result") return continueWithout.mutate({ taskId: task.id, reason });
+    return (action === "retry" ? retry : stop).mutate({ taskId: task.id });
+  };
 
   const submit = () => {
     if (!text.trim() || isBusy) return;
@@ -80,8 +110,8 @@ export function AgentTaskPanel({ sessionId, task, onChanged, onFinished }: Agent
       >
         <div className="space-y-1">
           <h3 id="agent-task-heading" className="text-[14px] font-semibold text-[#1c1b19]">
-            {isReply ? `${task.agentName} has a question` : `${task.agentName} could not finish this task`}
-            {task.classification === "external" && (
+            {isReply ? `${task.agentName} has a question` : "This step needs a result from you"}
+            {isReply && task.classification === "external" && (
               <span className="ml-2 rounded-[6px] bg-[#f6e9d8] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#8a5a1d]">
                 External
               </span>
@@ -119,11 +149,28 @@ export function AgentTaskPanel({ sessionId, task, onChanged, onFinished }: Agent
           />
         )}
 
+        {confirming === "no-result" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="agent-no-result-reason">Why is there no result?</Label>
+            <Textarea
+              id="agent-no-result-reason"
+              rows={2}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-end gap-2">
           {confirming === null ? (
             <>
+              {!isReply && allowsNoAgentResult(stepConfig) && (
+                <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming("no-result")}>
+                  Continue without a result
+                </Button>
+              )}
               <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming("retry")}>
-                Ask the agent again
+                {task.wasSent ? "Ask the agent again" : "Ask the agent"}
               </Button>
               <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming("stop")}>
                 Stop the run
@@ -131,21 +178,17 @@ export function AgentTaskPanel({ sessionId, task, onChanged, onFinished }: Agent
             </>
           ) : (
             <>
-              <p className="mr-auto text-[12.5px] text-[#5c574c]">
-                {confirming === "retry"
-                  ? "The agent may act on both requests. Ask again?"
-                  : "This ends the run and cannot be undone."}
-              </p>
+              <p className="mr-auto text-[12.5px] text-[#5c574c]">{confirmation[confirming]}</p>
               <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming(null)}>
                 Cancel
               </Button>
               <Button
                 size="sm"
                 variant={confirming === "stop" ? "destructive" : "default"}
-                disabled={isBusy}
-                onClick={() => (confirming === "retry" ? retry : stop).mutate({ taskId: task.id })}
+                disabled={isBusy || (confirming === "no-result" && !reason.trim())}
+                onClick={() => act(confirming)}
               >
-                {confirming === "retry" ? "Ask again" : "Stop the run"}
+                {ACTION_LABELS[confirming]}
               </Button>
             </>
           )}

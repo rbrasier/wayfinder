@@ -47,6 +47,9 @@ const setUp = (
   const testRemoteAgent = { execute: vi.fn(async () => ok({ name: "", description: "", skills: [] })) };
   const replyToAgent = { execute: vi.fn(async () => ok(task({ state: "queued" }))) };
   const retryAgentTask = { execute: vi.fn(async () => ok(task({ id: "new-attempt", state: "queued" }))) };
+  const approveAgentRequest = { execute: vi.fn(async () => ok(task({ state: "queued" }))) };
+  const declineAgentRequest = { execute: vi.fn(async () => ok(task())) };
+  const continueWithoutAgentResult = { execute: vi.fn(async () => ok(task({ state: "succeeded" }))) };
   const confirmAgentResult = { execute: vi.fn(async () => err(domainError("FORBIDDEN", "This task is waiting for someone else."))) };
   const session = { id: SESSION, userId: "owner", status: "active", currentNodeId: "node-1" };
   const container = {
@@ -73,6 +76,9 @@ const setUp = (
       },
       replyToAgent,
       retryAgentTask,
+      approveAgentRequest,
+      declineAgentRequest,
+      continueWithoutAgentResult,
       confirmAgentResult,
     },
   } as unknown as Container;
@@ -86,7 +92,16 @@ const setUp = (
     permissions: new Set(),
     headers: new Headers(),
   } satisfies TrpcContext);
-  return { caller, publish, replyToAgent, retryAgentTask, testRemoteAgent };
+  return {
+    caller,
+    publish,
+    replyToAgent,
+    retryAgentTask,
+    approveAgentRequest,
+    declineAgentRequest,
+    continueWithoutAgentResult,
+    testRemoteAgent,
+  };
 };
 
 describe("agentTask.current", () => {
@@ -102,6 +117,37 @@ describe("agentTask.current", () => {
     const result = await setUp("owner", task()).caller.agentTask.current({ sessionId: SESSION });
 
     expect(result).toMatchObject({ isViewer: false, neededName: "Name of reviewer", draftResult: null, fields: [] });
+  });
+
+  it("shows the whole request to the person who must approve it, and to nobody else", async () => {
+    const waiting = task({
+      state: "needs_approval",
+      awaitingUserId: "owner",
+      outboundMessageId: null,
+      request: {
+        instruction: "Score it.",
+        inputs: [{ key: "customer", label: "Customer", value: "Acme" }],
+        outputFields: [
+          { key: "score", label: "Score", type: "text", optional: false },
+          { key: "risk", label: "Risk", type: "choice", optional: false, options: ["Low", "High"] },
+        ] as never,
+      },
+    });
+
+    const approver = await setUp("owner", waiting).caller.agentTask.current({ sessionId: SESSION });
+    const other = await setUp("helper", waiting).caller.agentTask.current({ sessionId: SESSION });
+
+    expect(approver).toMatchObject({
+      wasSent: false,
+      request: { instruction: "Score it.", inputs: [{ label: "Customer", value: "Acme" }], outputLabels: ["Score", "Risk (Low, High)"] },
+    });
+    expect(other?.request).toBeNull();
+  });
+
+  it("does not repeat the request once it has been sent", async () => {
+    const result = await setUp("reviewer", task({ outboundMessageId: "m-1" })).caller.agentTask.current({ sessionId: SESSION });
+
+    expect(result).toMatchObject({ wasSent: true, request: null });
   });
 
   it("falls to the run owner when the person needed has gone", async () => {
@@ -132,6 +178,19 @@ describe("agentTask actions", () => {
     expect(replyToAgent.execute).toHaveBeenCalledWith({ taskId: TASK, text: "2026", userId: "reviewer" });
     expect(publish).toHaveBeenCalledWith(SESSION, { type: "session.updated" });
     expect(kickAgentTask).toHaveBeenCalledWith(expect.anything(), TASK);
+  });
+
+  it("passes an approval, a refusal and a reason on as the signed-in user", async () => {
+    const { caller, approveAgentRequest, declineAgentRequest, continueWithoutAgentResult } = setUp("reviewer", task());
+
+    await caller.agentTask.approve({ taskId: TASK });
+    await caller.agentTask.decline({ taskId: TASK });
+    await caller.agentTask.continueWithoutResult({ taskId: TASK, reason: "Not needed." });
+
+    expect(approveAgentRequest.execute).toHaveBeenCalledWith({ taskId: TASK, userId: "reviewer" });
+    expect(declineAgentRequest.execute).toHaveBeenCalledWith({ taskId: TASK, userId: "reviewer" });
+    expect(continueWithoutAgentResult.execute).toHaveBeenCalledWith({ taskId: TASK, reason: "Not needed.", userId: "reviewer" });
+    expect(kickAgentTask).toHaveBeenCalledTimes(3);
   });
 
   it("works the new attempt after a retry", async () => {

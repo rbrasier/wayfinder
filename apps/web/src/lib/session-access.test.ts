@@ -127,6 +127,7 @@ describe("reading a chat to help an agent (ADR-071 §6)", () => {
   it.each<[string, Partial<AgentTask>, boolean]>([
     ["the person the agent waits for", { state: "needs_result", awaitingUserId: "helper", exchange: [] }, true],
     ["someone who has answered it and may be asked again", { state: "working", awaitingUserId: null, exchange: replied }, true],
+    ["whoever approved sending it, while the agent works", { state: "working", awaitingUserId: null, approvedByUserId: "helper", exchange: [] }, true],
     ["nobody else", { state: "needs_result", awaitingUserId: "someone", exchange: [] }, false],
     ["nobody once the task has finished", { state: "succeeded", awaitingUserId: null, exchange: replied }, false],
   ])("lets in %s", async (_name, task, expected) => {
