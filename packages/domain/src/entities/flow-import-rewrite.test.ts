@@ -387,4 +387,40 @@ describe("remapNodeReferences", () => {
     expect(snapshot.nodes[0]!.id).toBe("old-1");
     expect(snapshot.edges[0]!.fromNodeId).toBe("old-1");
   });
+
+  describe("references to an earlier step's values", () => {
+    const from = (nodeId: string) => ({ kind: "step_field", nodeId, fieldKey: "amount" });
+    const remapped = (type: "ai_task" | "auto" | "mcp" | "scheduled" | "email", config: Record<string, unknown>) =>
+      remapNodeReferences(snapshotOf([node("old-1", "conversational", {}), node("old-2", type, config)]), {
+        "old-1": "new-1",
+        "old-2": "new-2",
+      }).data!.nodes[1]!.config;
+
+    it.each([
+      ["ai_task", "inputFieldValues"],
+      ["auto", "requestFieldValues"],
+      ["mcp", "requestFieldValues"],
+    ] as const)("follows the step in an %s step's %s, leaving other sources alone", (type, key) => {
+      const literal = { kind: "literal", value: "old-1" };
+
+      expect(remapped(type, { [key]: { amount: from("old-1"), note: literal } })[key]).toEqual({
+        amount: from("new-1"),
+        note: literal,
+      });
+    });
+
+    it.each(["anchorSource", "specSource"])("follows the step in a scheduled step's %s", (key) => {
+      expect(remapped("scheduled", { [key]: from("old-1") })[key]).toEqual(from("new-1"));
+    });
+
+    it("follows the steps whose documents an email attaches", () => {
+      expect(remapped("email", { attachStepIds: ["old-1"] }).attachStepIds).toEqual(["new-1"]);
+    });
+
+    it("leaves a reference to a step already deleted from the flow as it was, since it resolves to nothing", () => {
+      expect(remapped("ai_task", { inputFieldValues: { amount: from("gone") } }).inputFieldValues).toEqual({
+        amount: from("gone"),
+      });
+    });
+  });
 });

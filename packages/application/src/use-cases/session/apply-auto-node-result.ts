@@ -2,6 +2,7 @@ import {
   citationsForValue,
   domainError,
   err,
+  isUnattendedOrigin,
   ok,
   type AutoNodeConfig,
   type IFlowEdgeRepository,
@@ -19,6 +20,7 @@ import {
 import { coerceStructuredFields, coerceVerbatimFields } from "../document/structured-fields";
 import type { ISessionCompleteNotifier } from "../notifications/notify-on-session-complete";
 import type { ISessionStepCompleteNotifier } from "../notifications/notify-on-step-complete";
+import type { IUnattendedIncidentNotifier, UnattendedIncident } from "../notifications/notify-unattended-incident";
 
 export interface ApplyAutoNodeResultInput {
   sessionId: string;
@@ -64,6 +66,7 @@ export class ApplyAutoNodeResult {
     private readonly sessionStepOutputs: ISessionStepOutputRepository,
     private readonly sessionCompleteNotifier?: ISessionCompleteNotifier,
     private readonly sessionStepCompleteNotifier?: ISessionStepCompleteNotifier,
+    private readonly incidents?: IUnattendedIncidentNotifier,
   ) {}
 
   async execute(input: ApplyAutoNodeResultInput): Promise<Result<ApplyAutoNodeResultOutput>> {
@@ -75,11 +78,7 @@ export class ApplyAutoNodeResult {
     const correlationId = this.resolveCorrelationId(session.pendingExecutions, input);
     if (!correlationId) return ignored;
 
-    if (input.status !== "completed") {
-      const cleared = await this.commit(session.id, correlationId, {});
-      if (cleared.error) return cleared;
-      return ok({ applied: true, advanced: false });
-    }
+    if (input.status !== "completed") return this.recordFailure(session, correlationId, input);
 
     await this.persistStepOutput(session.flowId, input);
 
@@ -89,7 +88,44 @@ export class ApplyAutoNodeResult {
       ?.execute({ session, completedNodeId: input.nodeId })
       .catch(() => undefined);
 
-    return this.advance(session.id, session.flowId, session.currentNodeId, input.nodeId, correlationId);
+    return this.advance(session, input.nodeId, correlationId);
+  }
+
+  // With its pending entry cleared, a failed step looks to the stalled-run sweep
+  // exactly like one that never ran, so it would be run again (ADR-065 §2). The
+  // failure on the run stops that until someone retries it. In a chat the person
+  // there sees the failure and decides, so nothing is recorded.
+  private async recordFailure(
+    session: Session,
+    correlationId: string,
+    input: ApplyAutoNodeResultInput,
+  ): Promise<Result<ApplyAutoNodeResultOutput>> {
+    const failsRun = isUnattendedOrigin(session.origin) && session.currentNodeId === input.nodeId;
+    const incidentId = globalThis.crypto.randomUUID();
+    const message = input.message ?? "The step reported a failure.";
+    const cleared = await this.commit(
+      session.id,
+      correlationId,
+      failsRun
+        ? { runError: { incidentId, nodeId: input.nodeId, code: "step_failed", message, at: new Date().toISOString() } }
+        : {},
+    );
+    if (cleared.error) return cleared;
+    if (failsRun) {
+      const stepName = await this.stepName(input.nodeId);
+      this.alert({ kind: "run_failed", session: cleared.data, stepName, reason: message, incidentId });
+    }
+    return ok({ applied: true, advanced: false });
+  }
+
+  private async stepName(nodeId: string): Promise<string> {
+    const node = await this.flowNodes.findById(nodeId);
+    return (!node.error && node.data?.name) || "a step";
+  }
+
+  // Fire-and-forget, for the same reason as the completion notifiers.
+  private alert(incident: UnattendedIncident): void {
+    void this.incidents?.execute(incident).catch(() => undefined);
   }
 
   // The pending-executions blob is read-modify-written by concurrent auto/MCP
@@ -99,7 +135,10 @@ export class ApplyAutoNodeResult {
   private async commit(
     sessionId: string,
     correlationId: string,
-    extra: Pick<SessionUpdate, "status" | "currentNodeId" | "graphCheckpoint">,
+    extra: Pick<
+      SessionUpdate,
+      "status" | "currentNodeId" | "graphCheckpoint" | "awaitingConfirmationNodeId" | "runError"
+    >,
   ): Promise<Result<Session>> {
     let lastError = domainError("CONFLICT", "Session was modified concurrently.");
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -157,13 +196,12 @@ export class ApplyAutoNodeResult {
   }
 
   private async advance(
-    sessionId: string,
-    flowId: string,
-    currentNodeId: string | null,
+    session: Session,
     nodeId: string,
     correlationId: string,
   ): Promise<Result<ApplyAutoNodeResultOutput>> {
-    const edgesResult = await this.flowEdges.listByFlow(flowId);
+    const { id: sessionId, currentNodeId } = session;
+    const edgesResult = await this.flowEdges.listByFlow(session.flowId);
     if (edgesResult.error) return edgesResult;
 
     const outgoing = edgesResult.data.filter((edge) => edge.fromNodeId === nodeId);
@@ -177,11 +215,20 @@ export class ApplyAutoNodeResult {
       return ok({ applied: true, advanced: true });
     }
 
-    // An auto callback cannot make an AI branch choice, so a fork is left at the
-    // current node (observable via the cleared pending map) rather than guessed.
+    // An auto callback cannot make an AI branch choice, so a fork is parked for a
+    // person rather than guessed. Clearing the pending entry alone would leave the
+    // finished step looking unstarted, and it would be run again.
     if (outgoing.length > 1) {
-      const cleared = await this.commit(sessionId, correlationId, {});
-      if (cleared.error) return cleared;
+      const isCurrentStep = currentNodeId === nodeId;
+      const parked = await this.commit(
+        sessionId,
+        correlationId,
+        isCurrentStep ? { awaitingConfirmationNodeId: nodeId } : {},
+      );
+      if (parked.error) return parked;
+      if (isCurrentStep && isUnattendedOrigin(session.origin)) {
+        this.alert({ kind: "awaiting_person", session: parked.data, stepName: await this.stepName(nodeId), nodeId });
+      }
       return ok({ applied: true, advanced: false });
     }
 

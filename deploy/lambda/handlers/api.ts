@@ -13,7 +13,7 @@ let cachedHandler: Handler | null = null;
 
 export const handler: Handler = async (event, context, callback) => {
   if (!cachedHandler) {
-    cachedHandler = serverlessExpress({ app: buildApp(getContainer()) });
+    cachedHandler = serverlessExpress({ app: buildApp(await getContainer()) });
   }
   return cachedHandler(event, context, callback);
 };

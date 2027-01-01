@@ -12,6 +12,7 @@ import {
   type SessionUpdate,
 } from "@wayfinder/domain";
 import type { UnattendedIncident } from "../notifications/notify-unattended-incident";
+import { ApplyAutoNodeResult } from "../session/apply-auto-node-result";
 import { AdvanceUnattendedRun, type UnattendedStepRunners } from "./advance-unattended-run";
 
 class InMemorySessions {
@@ -331,6 +332,36 @@ describe("AdvanceUnattendedRun", () => {
 
     expect(harness.calls).toEqual(["mcp:tool", "apply:tool", "email:mail"]);
     expect(result.data).toEqual({ status: "completed" });
+  });
+
+  it("runs a synchronous tool step at a fork once, then waits for a person", async () => {
+    const graph = {
+      nodes: [node("tool", "mcp"), node("a", "email"), node("b", "email")],
+      edges: [edge("tool", "a"), edge("tool", "b")],
+    };
+    const steps: Partial<UnattendedStepRunners> = {};
+    const harness = build(
+      graph,
+      runSession({
+        currentNodeId: "tool",
+        pendingExecutions: { "c-2": { nodeId: "tool", status: "pending", sentAt: "2026-10-22T00:00:00.000Z" } },
+      }),
+      {
+        applyExecutionResult: (input) => steps.applyExecutionResult!(input),
+      },
+    );
+    const applyResult = new ApplyAutoNodeResult(
+      harness.sessions as never,
+      { findById: async () => ok(graph.nodes[0]!) } as never,
+      { listByFlow: async () => ok(graph.edges) } as never,
+      { create: async () => ok({}) } as never,
+    );
+    steps.applyExecutionResult = (input) => applyResult.execute(input);
+
+    const result = await harness.useCase.execute({ sessionId: "session-1" });
+
+    expect(harness.calls).toEqual(["mcp:tool"]);
+    expect(result.data).toEqual({ status: "waiting", nodeId: "tool" });
   });
 
   it("waits on an automated step that completes later by callback", async () => {

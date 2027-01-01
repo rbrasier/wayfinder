@@ -97,6 +97,7 @@ export class RunAutoNode {
       userId: input.userId,
       flowId: input.flow.id,
       sessionId: input.session.id,
+      triggerInputs: input.session.triggerPayload?.inputs,
     });
     if (fieldsResult.error) return fieldsResult;
 

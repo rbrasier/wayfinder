@@ -200,6 +200,18 @@ describe("RunMcpNode", () => {
     });
   });
 
+  it("calls the tool with a picked trigger input's value, not a blank", async () => {
+    const queue = makeQueue();
+
+    await run({
+      queue,
+      session: makeSession({ triggerPayload: { inputs: { topic: "Solar" }, raw: {}, itemId: "item-1" } }),
+      config: { ...baseConfig, requestFieldValues: { query: { kind: "trigger_input", inputKey: "topic" } } },
+    });
+
+    expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ arguments: { query: "Solar" } }));
+  });
+
   it("queues a call to a public-data reader", async () => {
     const result = await run({ server: { ...activeServer, dataClassification: "public-read" } });
 

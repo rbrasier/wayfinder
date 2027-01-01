@@ -161,10 +161,44 @@ const remapStepReference = (
   return ok({ ...reference, nodeId: mapped });
 };
 
+// A value picked from an earlier step. Unlike an approval target, a step that is no
+// longer in the flow is not an error: the reference already resolves to blank, and
+// failing would stop a working flow from being copied.
+const remapValueSource = (value: unknown, nodeIdMap: Record<string, string>): unknown => {
+  if (typeof value !== "object" || value === null) return value;
+  const source = value as Record<string, unknown>;
+  if (source.kind !== "step_field" || typeof source.nodeId !== "string") return value;
+  return { ...source, nodeId: nodeIdMap[source.nodeId] ?? source.nodeId };
+};
+
+const VALUE_SOURCE_MAP_FIELDS = ["inputFieldValues", "requestFieldValues"] as const;
+const VALUE_SOURCE_FIELDS = ["anchorSource", "specSource"] as const;
+
+const remapValueReferences = (
+  config: Record<string, unknown>,
+  nodeIdMap: Record<string, string>,
+): Record<string, unknown> => {
+  const remapped = { ...config };
+  for (const field of VALUE_SOURCE_MAP_FIELDS) {
+    const sources = config[field];
+    if (typeof sources !== "object" || sources === null) continue;
+    remapped[field] = Object.fromEntries(
+      Object.entries(sources).map(([key, source]) => [key, remapValueSource(source, nodeIdMap)]),
+    );
+  }
+  for (const field of VALUE_SOURCE_FIELDS) {
+    if (config[field] !== undefined) remapped[field] = remapValueSource(config[field], nodeIdMap);
+  }
+  if (Array.isArray(config.attachStepIds)) {
+    remapped.attachStepIds = config.attachStepIds.map((id: string) => nodeIdMap[id] ?? id);
+  }
+  return remapped;
+};
+
 // Rewrites every node id in the snapshot to the id its row was actually given,
-// along with everything that refers to one: both ends of every edge, and the
-// node ids embedded in approval config (`approvalSubject`,
-// `changesRequestedTarget`). Missing those last two would leave an imported
+// along with everything that refers to one: both ends of every edge, values picked
+// from an earlier step, the steps an email attaches, and the node ids embedded in
+// approval config (`approvalSubject`, `changesRequestedTarget`). Missing those last two would leave an imported
 // approval step pointing at a node that does not exist, and a
 // `changes_requested` decision would quietly fall back to the nearest editable
 // step instead of the one the author chose.
@@ -184,7 +218,7 @@ export const remapNodeReferences = (
       );
     }
 
-    const config: Record<string, unknown> = { ...node.config };
+    const config = remapValueReferences(node.config, nodeIdMap);
 
     for (const field of ["approvalSubject", "changesRequestedTarget"] as const) {
       if (config[field] === undefined) continue;

@@ -213,6 +213,7 @@ export class RunAiTaskNode {
       userId: input.session.userId,
       flowId: input.flow.id,
       sessionId: input.session.id,
+      triggerInputs: input.session.triggerPayload?.inputs,
     });
     if (inputValues.error) return inputValues;
 

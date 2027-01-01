@@ -324,6 +324,26 @@ describe("RunAutoNode", () => {
     expect(executor.lastInput?.fields).toEqual({ category: "Acme Corp" });
   });
 
+  it("sends a picked trigger input's value, not a blank", async () => {
+    const session = makeSession({ triggerPayload: { inputs: { topic: "Solar" }, raw: {}, itemId: "item-1" } });
+    const executor = makeExecutor();
+
+    await new RunAutoNode(makeSessions(session), makeLanguageModel(), { n8n: executor, mock: executor }, makeStepOutputs()).execute({
+      session,
+      flow: makeFlow(),
+      node: makeNode({
+        ...baseConfig,
+        requestFields: [{ key: "category", label: "Category", type: "text", optional: false, raw: "Category" }],
+        requestFieldValues: { category: { kind: "trigger_input", inputKey: "topic" } },
+      }),
+      messages: makeMessages(),
+      userId: "user-1",
+      userRole: "user",
+    });
+
+    expect(executor.lastInput?.fields).toEqual({ category: "Solar" });
+  });
+
   it("routes to the mock executor and returns its synchronous completed data", async () => {
     const session = makeSession();
     const n8nExecutor = makeExecutor();
