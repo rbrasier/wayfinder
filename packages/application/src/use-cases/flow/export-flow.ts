@@ -3,7 +3,7 @@ import {
   collectDependencies,
   domainError,
   err,
-  FLOW_EXPORT_FORMAT_VERSION,
+  formatVersionFor,
   ok,
 } from "@wayfinder/domain";
 import type {
@@ -19,6 +19,7 @@ import type {
   IFlowRepository,
   IMcpServerRepository,
   IObjectStorage,
+  IRemoteAgentRepository,
   ISkillRepository,
   Result,
   Sha256Bytes,
@@ -64,6 +65,7 @@ export class ExportFlow {
     private readonly flowEdges: IFlowEdgeRepository,
     private readonly skills: ISkillRepository,
     private readonly mcpServers: IMcpServerRepository,
+    private readonly agents: Pick<IRemoteAgentRepository, "findById">,
     private readonly objectStorage: IObjectStorage,
     private readonly archiveWriter: IFlowArchiveWriter,
     private readonly auditLogger: IAuditLogger,
@@ -98,7 +100,7 @@ export class ExportFlow {
     if (assets.error) return err(assets.error);
 
     const manifest: FlowExportManifest = {
-      formatVersion: FLOW_EXPORT_FORMAT_VERSION,
+      formatVersion: formatVersionFor(dependencies.data),
       exportedAt: new Date().toISOString(),
       exportedFrom: { appVersion: this.appVersion },
       snapshot,
@@ -156,6 +158,21 @@ export class ExportFlow {
           name: skill.data.name,
           nodeIds: ref.nodeIds,
         });
+        continue;
+      }
+
+      if (ref.kind === "agent") {
+        const agent = await this.agents.findById(ref.localId);
+        if (agent.error) return err(agent.error);
+        if (!agent.data) {
+          return err(
+            domainError(
+              "VALIDATION_FAILED",
+              `This flow gives a task to an agent that no longer exists (${ref.localId}). Choose another before exporting.`,
+            ),
+          );
+        }
+        dependencies.push({ kind: "agent", sourceId: ref.localId, name: agent.data.label, nodeIds: ref.nodeIds });
         continue;
       }
 

@@ -58,6 +58,14 @@ describe("buildDeleteExpiredStatement", () => {
     expect(params).toContain("s-2");
   });
 
+  it("ages agent tasks from when they finished, so an open one is never deleted", () => {
+    const { sql } = new PgDialect().sqlToQuery(
+      buildDeleteExpiredStatement("job_agent_tasks", cutoff, 100, ["s-1"]),
+    );
+    expect(sql).toContain('"finished_at" <');
+    expect(sql).toMatch(/NOT \("job_agent_tasks"\."session_id"::text = ANY/);
+  });
+
   it("adds no session exclusion when nothing is held", () => {
     const { sql } = new PgDialect().sqlToQuery(
       buildDeleteExpiredStatement("app_session_messages", cutoff, 100, []),

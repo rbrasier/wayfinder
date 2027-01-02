@@ -10,7 +10,9 @@ import {
 import type { Database } from "./client";
 import { DrizzleSessionRepository } from "../repositories/drizzle-session-repository";
 import { DrizzleSessionMessageRepository } from "../repositories/drizzle-session-message-repository";
+import { DrizzleAgentTaskRepository } from "../repositories/drizzle-agent-task-repository";
 import { DrizzleApprovalRepository } from "../repositories/drizzle-approval-repository";
+import { DrizzleSessionStepOutputRepository } from "../repositories/drizzle-session-step-output-repository";
 
 // Drizzle only rolls a transaction back when its callback throws, but the
 // application layer signals failure with an error Result, never an exception.
@@ -40,6 +42,8 @@ export class DrizzleUnitOfWork implements IUnitOfWork {
           sessions: new DrizzleSessionRepository(scoped),
           sessionMessages: new DrizzleSessionMessageRepository(scoped),
           approvals: new DrizzleApprovalRepository(scoped),
+          sessionStepOutputs: new DrizzleSessionStepOutputRepository(scoped),
+          agentTasks: new DrizzleAgentTaskRepository(scoped),
         };
         const result = await work(repositories);
         if (result.error) throw new TransactionRollback(result.error);

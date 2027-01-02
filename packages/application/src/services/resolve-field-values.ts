@@ -1,6 +1,7 @@
 import type {
   FieldValueSource,
   FlowContextDoc,
+  GatheredContextItem,
   ILanguageModel,
   IValueSetProvider,
   Result,
@@ -14,7 +15,7 @@ export interface ResolveFieldValuesInput {
   // Keyed by TemplateField.key. A missing entry defaults to `ai`.
   valueSources: Record<string, FieldValueSource>;
   priorStepOutputs: SessionStepOutput[];
-  insights: { key: string; value: string }[];
+  insights: GatheredContextItem[];
   transcript: string;
   contextDocs: FlowContextDoc[];
   instruction: string;

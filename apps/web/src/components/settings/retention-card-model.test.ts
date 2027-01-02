@@ -48,6 +48,13 @@ describe("retentionRows", () => {
     expect(rows[0]!.note).toContain("not deleted when a chat is");
   });
 
+  it("folds agent tasks into the session messages window they follow", () => {
+    const rows = retentionRows([policy("app_session_messages", 30), policy("job_agent_tasks", 30)]);
+
+    expect(rows.map((row) => row.key)).toEqual(["app_session_messages"]);
+    expect(rows[0]!.note).toContain("agents");
+  });
+
   it("adds no note to the other targets", () => {
     expect(retentionRows([policy("app_error_log", 0)])[0]!.note).toBeNull();
   });

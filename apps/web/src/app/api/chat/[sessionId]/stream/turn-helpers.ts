@@ -12,8 +12,10 @@ import {
   type ResolvedDocumentGenerationBudget,
   type Session,
   type SessionMessage,
+  type ScoredTurnPayload,
   type SessionUpload,
   type TurnStreamWriter,
+  promptValue,
 } from "@wayfinder/domain";
 import { buildTurnRetrievalQueries, inlineExternalOptions, resolveChangeRequests } from "@wayfinder/application";
 import { turnResponseSchema, type DocumentData } from "@wayfinder/shared";
@@ -102,7 +104,7 @@ export const buildGatheredContext = (messages: SessionMessage[]): string => {
 // string.
 export const renderGatheredContext = (items: GatheredContextItem[]): string => {
   if (items.length === 0) return "";
-  return items.map((item) => `- ${item.key}: ${item.value}`).join("\n");
+  return items.map((item) => `- ${item.key}: ${promptValue(item.value, item.suppliedByAgent)}`).join("\n");
 };
 
 // Merge the pre-generation evaluation's missing-information items into an
@@ -133,7 +135,7 @@ export async function appendShortcomingsToContext(
 export async function persistHeldReply(
   container: Container,
   session: Session,
-  aiPayload: AiTurnPayload,
+  aiPayload: ScoredTurnPayload,
 ): Promise<void> {
   await container.repos.sessionMessages
     .create({
@@ -200,7 +202,7 @@ export async function streamGapFollowup(input: StreamGapFollowupInput): Promise<
   });
   const turnResult = streamResult.object;
 
-  const aiPayload: AiTurnPayload = {
+  const aiPayload: ScoredTurnPayload = {
     response: turnResult.response,
     rationale: turnResult.rationale,
     stepCompleteConfidence: turnResult.stepCompleteConfidence,
@@ -542,7 +544,7 @@ export async function generateInitialMessage(input: GenerateInitialMessageInput)
       return;
     }
 
-    const aiPayload: AiTurnPayload = {
+    const aiPayload: ScoredTurnPayload = {
       response: result.data.object.response,
       rationale: result.data.object.rationale,
       stepCompleteConfidence: result.data.object.stepCompleteConfidence,

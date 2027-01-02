@@ -15,7 +15,10 @@ export type NotificationTrigger =
   // one incident, so the unique index sends each at most once.
   | "unattended_run_failed"
   | "unattended_awaiting_person"
-  | "watch_paused";
+  | "watch_paused"
+  // An agent doing a step asked a question or could not finish (ADR-071 §6). Each
+  // resource id names one question or failure.
+  | "agent_task_needs_person";
 export type NotificationResourceType = "session" | "flow" | "approval" | "event_watch";
 export type NotificationStatus = "pending" | "sent" | "failed";
 

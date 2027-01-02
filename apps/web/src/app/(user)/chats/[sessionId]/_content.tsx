@@ -7,6 +7,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { toast } from "sonner";
 import {
+  isAgentTaskWaitingOnPerson,
   visitedNodeIdsInOrder,
   type ApproverSource,
   type FlowEdge,
@@ -16,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChatActionsMenu } from "@/components/chat/chat-actions-menu";
+import { AgentTaskPanel } from "@/components/chat/agent-task-panel";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatDisclaimerModal } from "@/components/chat/chat-disclaimer-modal";
 import { ApprovalGate } from "@/components/chat/approval-gate";
@@ -37,6 +39,7 @@ import { shouldResyncStreamedMessages } from "@/components/chat/stream-resync";
 import { AppHeader } from "@/components/layout/app-header";
 import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { buildStepRail, topoSortNodes } from "@/lib/flow-utils";
+import { completedStepIds } from "@/lib/step-completion";
 import { trpc } from "@/trpc/client";
 import { toFeedMessage, toUiMessages, toWireMessages, type ChatUiMessage } from "@/lib/chat/ui-messages";
 import { automationStepState } from "@/components/chat/automation-step-state";
@@ -209,7 +212,19 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
   const pendingReviewer =
     pendingReviewQuery.data?.assignedApprover ?? pendingReviewQuery.data?.suggestedApprover ?? null;
   const pendingApproval = pendingReviewQuery.data?.approval ?? null;
+  const agentTaskQuery = trpc.agentTask.current.useQuery(
+    { sessionId },
+    { enabled: currentNode?.type === "ai_task", refetchInterval: 5_000 },
+  );
+  // Data kept from an earlier step is not this step's task.
+  const agentTask = agentTaskQuery.data?.nodeId === currentNodeId ? agentTaskQuery.data : null;
+  const needsViewerForAgent =
+    agentTask !== null && agentTask.isViewer && isAgentTaskWaitingOnPerson(agentTask.state);
+  // Approving is a card in the chat; the other two need somewhere to type.
+  const agentApproval = needsViewerForAgent && agentTask.state === "needs_approval" ? agentTask : null;
+  const showsAgentPanel = needsViewerForAgent && agentApproval === null;
   const automationState = automationStepState({
+    agentTask,
     nodeType: currentNode?.type ?? null,
     sessionStatus: sessionData?.session.status ?? "",
     pendingReview: pendingApproval
@@ -281,24 +296,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
       )
     : [];
 
-  const completedNodeIds: string[] = [];
-  if (dbMessages.length > 0) {
-    const messagesByNode = new Map<string, { maxConfidence: number; lastStepNodeId: string }>();
-    for (const msg of dbMessages) {
-      if (msg.stepNodeId && msg.confidence !== null && msg.role === "assistant") {
-        const existing = messagesByNode.get(msg.stepNodeId);
-        if (!existing || msg.confidence > existing.maxConfidence) {
-          messagesByNode.set(msg.stepNodeId, { maxConfidence: msg.confidence, lastStepNodeId: msg.stepNodeId });
-        }
-      }
-    }
-    for (const [nodeId, data] of messagesByNode) {
-      if (data.maxConfidence >= 90 && nodeId !== currentNodeId && !abandonedNodeIds.includes(nodeId)) {
-        completedNodeIds.push(nodeId);
-      }
-    }
-  }
-
+  const completedNodeIds = completedStepIds(dbMessages, currentNodeId, abandonedNodeIds);
   const railSteps = buildStepRail(nodes, edges, currentNodeId, completedNodeIds);
 
   const stallCount = countStalls(dbMessages, currentNodeId, edges);
@@ -385,6 +383,8 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
     if (sessionData.session.status !== "active") return;
     if (sessionData.flow.deletedAt !== null) return;
     if (sessionData.messages.length > 0) return;
+    // A first step that runs by itself was started with the chat; no message starts it.
+    if (currentNode?.type === "ai_task" || currentNode?.type === "email") return;
     if (messages.length > 0) return;
     if (isLoading) return;
 
@@ -426,6 +426,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
       // own decision modal. Without this the gate keeps offering to choose an
       // approver for a request that has already been sent.
       void utils.approval.forNode.invalidate();
+      void utils.agentTask.current.invalidate({ sessionId });
     };
     source.addEventListener("message.created", () => {
       // A lookup ends before anything it led to is stored, so a new message
@@ -517,6 +518,11 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
     const text = input;
     setInput("");
     void sendMessage({ text });
+  };
+
+  const refreshAgentTask = () => {
+    void utils.agentTask.current.invalidate({ sessionId });
+    void utils.session.get.invalidate({ sessionId });
   };
 
   const handleRetry = () => {
@@ -649,6 +655,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
           void utils.session.get.invalidate({ sessionId });
           void pendingReviewQuery.refetch();
         }}
+        onAgentApprovalDecided={refreshAgentTask}
         backgroundActivity={stepActivity ? consultingLabel(stepActivity.sources) : null}
         pendingAutomation={
           automationState && currentNode
@@ -656,6 +663,7 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
                 message: automationState.message,
                 stepName: currentNode.name,
                 reviewApprovalId: automationState.reviewApprovalId ?? null,
+                agentApproval,
               }
             : null
         }
@@ -714,7 +722,19 @@ export function ChatSessionContent({ sessionId, invite }: { sessionId: string; i
           />
         )}
 
-        {!isReadOnly && !isApprovalGate && (
+        {/* Shown whether or not the viewer may otherwise write here: a reviewer who is
+            only reading the chat is still the person the agent's task needs. */}
+        {showsAgentPanel && session.status === "active" && (
+          <AgentTaskPanel
+            sessionId={sessionId}
+            task={agentTask}
+            stepConfig={currentNodeConfig ?? {}}
+            onChanged={refreshAgentTask}
+            onFinished={isReadOnly ? () => router.push("/chats") : refreshAgentTask}
+          />
+        )}
+
+        {!isReadOnly && !isApprovalGate && !showsAgentPanel && (
           <ChatComposer
             sessionId={sessionId}
             value={input}

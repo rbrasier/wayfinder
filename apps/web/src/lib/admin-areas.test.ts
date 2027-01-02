@@ -103,6 +103,7 @@ describe("adminAreaForPath", () => {
     expect(adminAreaForPath("/admin/schedules")).toBe("technical");
     expect(adminAreaForPath("/admin/skills")).toBe("technical");
     expect(adminAreaForPath("/admin/mcp-servers")).toBe("technical");
+    expect(adminAreaForPath("/admin/agents")).toBe("technical");
     expect(adminAreaForPath("/admin/event-watches/new")).toBe("technical");
     expect(adminAreaForPath("/admin/users")).toBe("users");
     expect(adminAreaForPath("/admin/groups")).toBe("users");

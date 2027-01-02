@@ -1,5 +1,5 @@
 import {
-  RETENTION_TARGET_KEYS,
+  RETENTION_WINDOW_KEYS,
   buildRetentionPolicies,
   domainError,
   err,
@@ -7,20 +7,20 @@ import {
   type ISystemSettingsRepository,
   type RetentionConfig,
   type RetentionPolicy,
-  type RetentionTargetKey,
+  type RetentionWindowKey,
   type Result,
 } from "@wayfinder/domain";
 
 // One settings key per target. The env value stays the fallback (ADR-041 §2), so
 // a deployment that set a window in its environment keeps that window until an
 // admin overrides it here.
-export const retentionSettingKey = (key: RetentionTargetKey): string => `retention.${key}_days`;
+export const retentionSettingKey = (key: RetentionWindowKey): string => `retention.${key}_days`;
 
 // Keep forever. Every target defaults to this, so upgrading into flow memory
 // never starts deleting something a deployment was keeping.
 export const KEEP_FOREVER = 0;
 
-const CONFIG_FIELD_BY_KEY: Record<RetentionTargetKey, keyof RetentionConfig> = {
+const CONFIG_FIELD_BY_KEY: Record<RetentionWindowKey, keyof RetentionConfig> = {
   ai_usage_events: "aiUsageEventsDays",
   app_session_messages: "appSessionMessagesDays",
   core_audit_log: "coreAuditLogDays",
@@ -45,7 +45,7 @@ export class GetRetentionSettings {
   async execute(envFallback: RetentionConfig): Promise<Result<RetentionPolicy[]>> {
     const resolved = { ...envFallback };
 
-    for (const key of RETENTION_TARGET_KEYS) {
+    for (const key of RETENTION_WINDOW_KEYS) {
       const stored = await this.settings.get(retentionSettingKey(key));
       if (stored.error) return err(stored.error);
 
@@ -59,7 +59,7 @@ export class GetRetentionSettings {
 }
 
 export interface SetRetentionWindowInput {
-  key: RetentionTargetKey;
+  key: RetentionWindowKey;
   retentionDays: number;
   isAdmin: boolean;
 }
@@ -67,11 +67,11 @@ export interface SetRetentionWindowInput {
 export class SetRetentionWindow {
   constructor(private readonly settings: ISystemSettingsRepository) {}
 
-  async execute(input: SetRetentionWindowInput): Promise<Result<RetentionTargetKey>> {
+  async execute(input: SetRetentionWindowInput): Promise<Result<RetentionWindowKey>> {
     if (!input.isAdmin) {
       return err(domainError("FORBIDDEN", "Only an admin can change retention windows."));
     }
-    if (!RETENTION_TARGET_KEYS.includes(input.key)) {
+    if (!RETENTION_WINDOW_KEYS.includes(input.key)) {
       return err(domainError("VALIDATION_FAILED", "Unknown retention target."));
     }
     if (!Number.isInteger(input.retentionDays) || input.retentionDays < 0) {

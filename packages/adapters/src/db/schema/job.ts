@@ -1,6 +1,7 @@
+import type { AgentExchangeEntry, AgentFieldValues, AgentTaskRequest } from "@wayfinder/domain";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
-import { admin_mcp_servers } from "./admin";
+import { admin_agents, admin_mcp_servers } from "./admin";
 import { core_users } from "./core";
 import { app_session_messages, app_sessions } from "./wayfinder";
 
@@ -89,5 +90,66 @@ export const job_document_generations = pgTable(
     message_unique: unique("job_document_generations_message_id_unique").on(t.message_id),
     // Backs the tick's claim (oldest due first) and its stale sweep.
     by_status_created: index("job_document_generations_status_created_at_idx").on(t.status, t.created_at),
+  }),
+);
+
+// One attempt at an AI task by a registered agent (ADR-071 §3), worked by the web
+// scheduler tick. Claimed with FOR UPDATE SKIP LOCKED; `claimed_at` is the lease.
+export const job_agent_tasks = pgTable(
+  "job_agent_tasks",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    session_id: uuid("session_id")
+      .notNull()
+      .references(() => app_sessions.id, { onDelete: "cascade" }),
+    flow_id: uuid("flow_id").notNull(),
+    node_id: uuid("node_id").notNull(),
+    agent_id: uuid("agent_id").references(() => admin_agents.id, { onDelete: "set null" }),
+    // The agent's name and class when the step started, kept if it is changed,
+    // reclassified or deleted later.
+    agent_name: text("agent_name").notNull(),
+    agent_classification: text("agent_classification", { enum: ["internal", "external"] }).notNull(),
+    attempt: integer("attempt").notNull(),
+    correlation_id: text("correlation_id").notNull(),
+    state: text("state", {
+      enum: [
+        "queued",
+        "sending",
+        "working",
+        "needs_approval",
+        "needs_reply",
+        "needs_result",
+        "succeeded",
+        "retried",
+        "stopped",
+      ],
+    })
+      .notNull()
+      .default("queued"),
+    request: jsonb("request").$type<AgentTaskRequest>().notNull(),
+    outbound_message_id: text("outbound_message_id"),
+    remote_task_id: text("remote_task_id"),
+    remote_context_id: text("remote_context_id"),
+    exchange: jsonb("exchange").$type<AgentExchangeEntry[]>().notNull().default([]),
+    draft_result: jsonb("draft_result").$type<AgentFieldValues>(),
+    failure_reason: text("failure_reason"),
+    actor_id: uuid("actor_id").references(() => core_users.id, { onDelete: "set null" }),
+    // Who agreed to an external agent being sent the request.
+    approved_by_user_id: uuid("approved_by_user_id").references(() => core_users.id, { onDelete: "set null" }),
+    approved_at: timestamp("approved_at", { withTimezone: true }),
+    awaiting_user_id: uuid("awaiting_user_id").references(() => core_users.id, { onDelete: "set null" }),
+    deadline_at: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    waiting_since: timestamp("waiting_since", { withTimezone: true }),
+    last_polled_at: timestamp("last_polled_at", { withTimezone: true }),
+    claimed_at: timestamp("claimed_at", { withTimezone: true }),
+    finished_at: timestamp("finished_at", { withTimezone: true }),
+    consumed_at: timestamp("consumed_at", { withTimezone: true }),
+    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    // Stops two starts of one step creating the same attempt twice.
+    attempt_unique: unique("job_agent_tasks_session_node_attempt_unique").on(t.session_id, t.node_id, t.attempt),
+    by_state_polled: index("job_agent_tasks_state_last_polled_at_idx").on(t.state, t.last_polled_at),
   }),
 );

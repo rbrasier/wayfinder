@@ -1,7 +1,6 @@
 import {
   domainError,
   err,
-  isFlowUsableClassification,
   ok,
   verbatimTransformViolations,
   type Flow,
@@ -81,13 +80,6 @@ export class RunMcpNode {
     }
     if (serverResult.data.status !== "active") {
       return err(domainError("VALIDATION_FAILED", "The MCP server for this step is disabled."));
-    }
-    // Backstop: a server that sends records out is never permitted in a flow
-    // (ADR-062 §1), even if an older node config still references one.
-    if (!isFlowUsableClassification(serverResult.data.dataClassification)) {
-      return err(
-        domainError("VALIDATION_FAILED", "This MCP server sends records outside Wayfinder and cannot run in a flow."),
-      );
     }
     // Backstop for the publish-time gate: a verbatim-only connection may not be
     // run by a step whose response fields cannot return what the tool sent.

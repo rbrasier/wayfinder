@@ -3,7 +3,7 @@ import type { FlowSnapshot } from "./flow-version";
 // The archive format's own version, independent of the app version. Bumped only
 // when the manifest shape changes in a way a previous reader cannot understand.
 // An archive above this is refused outright rather than half-read (ADR-049 §8).
-export const FLOW_EXPORT_FORMAT_VERSION = 1;
+export const FLOW_EXPORT_FORMAT_VERSION = 2;
 
 // The oldest format this deployment still reads. Anything below it is refused
 // rather than migrated, so the migration chain never has to reach back further
@@ -33,7 +33,7 @@ export interface FlowExportAsset {
 // What the flow needs from its host deployment. There is no `kb_collection`
 // kind: the product has no collection concept, and a flow's knowledge travels
 // as context-document assets (ADR-049 §3).
-export type FlowExportDependencyKind = "skill" | "mcp_tool";
+export type FlowExportDependencyKind = "skill" | "mcp_tool" | "agent";
 
 export interface FlowExportDependency {
   kind: FlowExportDependencyKind;
@@ -43,8 +43,8 @@ export interface FlowExportDependency {
   // dependency describing it. It is never looked up in the importing
   // deployment: resolution is by `name`, and this id means nothing here.
   sourceId: string;
-  // `app_skills.name` for a skill; `admin_mcp_servers.label` for an MCP tool.
-  // Neither column is unique, which is why an ambiguous match resolves to
+  // `app_skills.name` for a skill; `admin_mcp_servers.label` for an MCP tool;
+  // `admin_agents.label` for an agent. None of these columns is unique, which is why an ambiguous match resolves to
   // nothing rather than to a guess.
   name: string;
   // Set for `mcp_tool` only.
@@ -53,6 +53,11 @@ export interface FlowExportDependency {
   // all when it does not resolve.
   nodeIds: string[];
 }
+
+// Format 2 only added the `agent` kind, so an archive without one is still stamped
+// 1 and opens in installs that predate it (ADR-071 §10).
+export const formatVersionFor = (dependencies: readonly FlowExportDependency[]): number =>
+  dependencies.some((dependency) => dependency.kind === "agent") ? 2 : 1;
 
 export interface FlowExportManifest {
   formatVersion: number;
@@ -68,7 +73,7 @@ export interface FlowExportManifest {
 // A dependency matched to exactly one local record.
 export interface ResolvedFlowDependency {
   dependency: FlowExportDependency;
-  // `app_skills.id` for a skill; `admin_mcp_servers.id` for an MCP tool.
+  // `app_skills.id`, `admin_mcp_servers.id` or `admin_agents.id`, by kind.
   localId: string;
 }
 

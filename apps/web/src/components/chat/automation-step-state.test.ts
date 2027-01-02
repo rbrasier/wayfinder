@@ -39,6 +39,25 @@ describe("automationStepState", () => {
     ).toEqual({ message: "Your review is needed before the flow carries on.", reviewApprovalId: "approval-1" });
   });
 
+  it.each([
+    ["working", true, "Waiting for Fraud check…"],
+    ["needs_reply", true, "Fraud check has a question for you."],
+    ["needs_reply", false, "Waiting for Sam Lee to answer a question from Fraud check."],
+    ["needs_approval", true, "Your approval is needed before anything is sent to Fraud check."],
+    ["needs_approval", false, "Waiting for Sam Lee to approve sending this to Fraud check."],
+    ["needs_result", true, "This step needs a result from you."],
+    ["needs_result", false, "Waiting for Sam Lee to enter this step's result."],
+  ] as const)("says what an agent's task is waiting for (%s, needed: %s)", (state, isViewer, message) => {
+    expect(
+      automationStepState({
+        nodeType: "ai_task",
+        sessionStatus: "active",
+        pendingReview: null,
+        agentTask: { agentName: "Fraud check", state, neededName: "Sam Lee", isViewer },
+      }),
+    ).toEqual({ message });
+  });
+
   it("shows an Email step as sending", () => {
     expect(automationStepState({ nodeType: "email", sessionStatus: "active", pendingReview: null })).toEqual({
       message: "Sending email…",

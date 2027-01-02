@@ -215,6 +215,34 @@ export const admin_mcp_servers = pgTable("admin_mcp_servers", {
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Agents other teams run, called over A2A to do an AI task (ADR-071 §2). A new
+// row is `external` until an admin says otherwise, so an unlabelled agent is
+// marked as the riskier kind. Secrets are write-only, as on `admin_mcp_servers`.
+export const admin_agents = pgTable("admin_agents", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  label: text("label").notNull(),
+  card_url: text("card_url").notNull(),
+  description: text("description"),
+  classification: text("classification", { enum: ["internal", "external"] }).notNull().default("external"),
+  status: text("status", { enum: ["active", "disabled"] }).notNull().default("active"),
+  request_timeout_ms: integer("request_timeout_ms").notNull().default(30000),
+  credential_ciphertext: text("credential_ciphertext"),
+  custom_headers_ciphertext: text("custom_headers_ciphertext"),
+  oauth_token_url: text("oauth_token_url"),
+  oauth_client_id: text("oauth_client_id"),
+  oauth_scope: text("oauth_scope"),
+  oauth_audience: text("oauth_audience"),
+  oauth_client_auth_method: text("oauth_client_auth_method", {
+    enum: ["client_secret_basic", "client_secret_post"],
+  }),
+  oauth_client_secret_ciphertext: text("oauth_client_secret_ciphertext"),
+  created_by_user_id: uuid("created_by_user_id").references(() => core_users.id, {
+    onDelete: "set null",
+  }),
+  created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Cache of tools discovered on a server, refreshed on demand, plus the admin's
 // per-tool settings (ADR-062 §5). The flow editor reads this and falls back to a
 // live listTools when it is empty.

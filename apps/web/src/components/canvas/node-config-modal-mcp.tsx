@@ -82,6 +82,7 @@ export function NodeConfigModalMcp({
             <option key={entry.server.id} value={entry.server.id}>
               {entry.server.label}
               {entry.server.dataClassification === "public-read" ? " (public data)" : ""}
+              {entry.server.dataClassification === "external-write" ? " (external)" : ""}
             </option>
           ))}
         </select>

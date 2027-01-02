@@ -27,6 +27,7 @@ import type {
   NewFlow,
   NewFlowEdge,
   NewFlowNode,
+  RemoteAgent,
   Result,
   Skill,
 } from "@wayfinder/domain";
@@ -392,6 +393,7 @@ let edges: FakeFlowEdgeRepository;
 let storage: FakeObjectStorage;
 let skills: FakeSkillRepository;
 let servers: FakeMcpServerRepository;
+let registeredAgents: RemoteAgent[];
 let audit: FakeAuditLogger;
 let archive: FakeArchive;
 
@@ -410,13 +412,18 @@ beforeEach(() => {
   storage = new FakeObjectStorage();
   skills = new FakeSkillRepository();
   servers = new FakeMcpServerRepository();
+  registeredAgents = [];
+  const agents = {
+    findById: async (id: string) => ok(registeredAgents.find((agent) => agent.id === id) ?? null),
+    list: async () => ok(registeredAgents),
+  };
   audit = new FakeAuditLogger();
   archive = new FakeArchive();
   generatedKeys = 1;
 
-  exportFlow = new ExportFlow(flows, nodes, edges, skills, servers, storage, archive, audit, "0.30.0", sha256);
-  inspectImport = new InspectFlowImport(archive, skills, servers);
-  importFlow = new ImportFlow(archive, skills, servers, storage, flows, nodes, edges, audit, generateKey);
+  exportFlow = new ExportFlow(flows, nodes, edges, skills, servers, agents, storage, archive, audit, "0.30.0", sha256);
+  inspectImport = new InspectFlowImport(archive, skills, servers, agents);
+  importFlow = new ImportFlow(archive, skills, servers, agents, storage, flows, nodes, edges, audit, generateKey);
   duplicateFlow = new DuplicateFlow(flows, nodes, edges, storage, generateKey);
 });
 
@@ -510,6 +517,34 @@ describe("ExportFlow", () => {
       "formatVersion",
       "snapshot",
     ]);
+  });
+
+  it("exports the agent a task is given to by name, and imports it onto the one here with that name", async () => {
+    registeredAgents = [{ id: "agent-1", label: "Fraud check", classification: "internal" } as RemoteAgent];
+    await nodes.create({
+      flowId: "flow-1",
+      type: "ai_task",
+      name: "Score",
+      colour: null,
+      positionX: 0,
+      positionY: 0,
+      config: { performer: { kind: "agent", agentId: "agent-1", timeLimitMinutes: 60 } },
+    });
+
+    await exportFlow.execute({ flowId: "flow-1", requestedByUserId: "owner-1", isAdmin: false });
+
+    const { manifest, assets } = archive.written[0]!;
+    expect(manifest.formatVersion).toBe(2);
+    expect(manifest.dependencies).toContainEqual(
+      expect.objectContaining({ kind: "agent", sourceId: "agent-1", name: "Fraud check" }),
+    );
+
+    registeredAgents = [{ id: "agent-here", label: "Fraud check", classification: "internal" } as RemoteAgent];
+    archive.contents = { manifest, assets: new Map(assets.map((entry) => [entry.asset.id, entry.bytes])) };
+    const imported = await importFlow.execute({ archive: Buffer.from(""), importedByUserId: "importer" });
+
+    const importedNodes = (await nodes.listByFlow(imported.data!.flow.id)).data!;
+    expect(importedNodes.find((node) => node.type === "ai_task")!.config.performer).toMatchObject({ agentId: "agent-here" });
   });
 
   it("lets an admin who does not own the flow export it", async () => {

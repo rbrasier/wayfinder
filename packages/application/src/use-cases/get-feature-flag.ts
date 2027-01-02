@@ -22,7 +22,7 @@ const DEFAULT_ENABLED_FLAGS = new Set([
 ]);
 
 // Capabilities built after alpha-2 that are still experimental. They default off
-// so an upgrade to alpha-3 shows a conservative surface until an admin opts in;
+// so an upgrade shows a conservative surface until an admin opts in;
 // none has a seeded row, so the absence of a row is what keeps them off.
 export const EXPERIMENTAL_FEATURE_FLAGS = [
   "flow_memory",
@@ -30,6 +30,7 @@ export const EXPERIMENTAL_FEATURE_FLAGS = [
   "view_as_user",
   "flow_portability",
   "lookup_sources",
+  "a2a_agents",
 ] as const;
 
 export type ExperimentalFeatureFlag = (typeof EXPERIMENTAL_FEATURE_FLAGS)[number];
@@ -40,6 +41,7 @@ const EXPERIMENTAL_FLAG_DESCRIPTIONS: Record<ExperimentalFeatureFlag, string> = 
   view_as_user: "Admin 'View as user': simulate another user's session",
   flow_portability: "Flow export, import and duplicate",
   lookup_sources: "External lookup sources for field options (admin settings)",
+  a2a_agents: "Agents on AI tasks (A2A): register agents other teams run and give them AI tasks",
 };
 
 const experimentalDefault = (key: ExperimentalFeatureFlag): FeatureFlag => ({

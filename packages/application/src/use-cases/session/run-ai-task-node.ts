@@ -1,11 +1,14 @@
 import {
   aiTaskConfidenceThresholdOf,
   aiTaskInputModeOf,
+  aiTaskPerformerOf,
   buildFieldConstraintsText,
   domainError,
   err,
   meetsConfidenceThreshold,
   ok,
+  promptValue,
+  supplyingAgentOf,
   validateAiTaskNodeConfig,
   type AiTaskNodeConfig,
   type AiTaskReviewer,
@@ -26,6 +29,8 @@ import {
 import { buildAiTaskResultSchema, type AiTaskResult, type DocumentData } from "@wayfinder/shared";
 import { accumulateInsights } from "../../services/accumulate-insights";
 import { resolveFieldValues } from "../../services/resolve-field-values";
+import { resolveTaskReviewer } from "../../services/resolve-task-reviewer";
+import type { StartAgentTask } from "../agent-task/start-agent-task";
 import { SUBJECT_DESCRIPTION_KEY, SUBJECT_NODE_ID_KEY } from "../approvals/approval-record-keys";
 import type { ConfirmAndSend } from "../approvals/confirm-and-send";
 import { buildStepOutputFields } from "../document/step-output-fields";
@@ -43,6 +48,10 @@ export interface RunAiTaskNodeInput {
 
 export type RunAiTaskNodeOutput =
   | { outcome: "accepted"; confidence: number; messageId: string }
+  // A registered agent has the task; nobody is waiting on this turn (ADR-071 §3).
+  | { outcome: "waiting_on_agent"; agentTaskId: string }
+  // The agent, or the person helping it, has given the result.
+  | { outcome: "agent_finished"; agentTaskId: string }
   | { outcome: "needs_review"; confidence: number | null; messageId: string | null; approvalId: string };
 
 const buildTranscript = (messages: SessionMessage[]): string =>
@@ -69,7 +78,7 @@ const buildPriorOutputsSection = (outputs: SessionStepOutput[]): string => {
   const lines = outputs.flatMap((output) =>
     output.fields
       .filter((field) => field.value.trim().length > 0)
-      .map((field) => `- ${field.label}: ${field.value}`),
+      .map((field) => `- ${field.label}: ${promptValue(field.value, supplyingAgentOf(field))}`),
   );
   return lines.length === 0 ? "" : `\nData captured by earlier steps:\n${lines.join("\n")}`;
 };
@@ -108,6 +117,7 @@ export class RunAiTaskNode {
     private readonly approvals: IApprovalRepository,
     private readonly confirmAndSend: ConfirmAndSend,
     private readonly reportingLines: IReportingLineResolver,
+    private readonly startAgentTask: Pick<StartAgentTask, "execute">,
   ) {}
 
   async execute(input: RunAiTaskNodeInput): Promise<Result<RunAiTaskNodeOutput>> {
@@ -116,6 +126,9 @@ export class RunAiTaskNode {
     if (problems.length > 0) {
       return err(domainError("VALIDATION_FAILED", problems.map((problem) => problem.message).join(" ")));
     }
+
+    const performer = aiTaskPerformerOf(config);
+    if (performer.kind === "agent") return this.startAgentTask.execute({ ...input, config, performer });
 
     // Re-entering the step while its review is open must not spend another
     // model call or raise a second request.
@@ -246,7 +259,7 @@ export class RunAiTaskNode {
     messageId: string,
     rationale: string,
   ): Promise<Result<string>> {
-    const reviewerId = await this.resolveReviewer(config.reviewer, input.session.userId);
+    const reviewerId = await resolveTaskReviewer(this.reportingLines, config.reviewer, input.session.userId);
 
     const created = await this.approvals.create({
       sessionId: input.session.id,
@@ -274,24 +287,5 @@ export class RunAiTaskNode {
     });
     if (confirmed.error) return confirmed;
     return ok(created.data.id);
-  }
-
-  // Never resolves to nobody: a supervisor or position that cannot be found
-  // falls back to the run owner, who is accountable for the run anyway.
-  private async resolveReviewer(reviewer: AiTaskReviewer, runOwnerId: string): Promise<string> {
-    if (reviewer.mode === "run_owner") return runOwnerId;
-    if (reviewer.mode === "user") return reviewer.userId;
-
-    if (reviewer.approverSource === "dynamic") {
-      const holders = await this.reportingLines.findPositionHolder({ role: reviewer.roleHint });
-      if (holders.error) return runOwnerId;
-      const withAccount = holders.data.filter((person) => person.userId);
-      return withAccount.length === 1 ? withAccount[0]!.userId! : runOwnerId;
-    }
-
-    const level: 1 | 2 = reviewer.approverSource === "second_level_supervisor" ? 2 : 1;
-    const suggestion = await this.reportingLines.suggest({ level, userId: runOwnerId });
-    if (suggestion.error || "unresolved" in suggestion.data) return runOwnerId;
-    return suggestion.data.suggestedApproverUserId;
   }
 }

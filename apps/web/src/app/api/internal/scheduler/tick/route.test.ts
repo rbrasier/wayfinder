@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // secret"); a route handler owns that check, so it is tested here rather than
 // through a browser.
 
-const { container, execute, resumeStalled, pollWatches, processDocumentJobs, setSecret, setFireResult } = vi.hoisted(() => {
+const { container, execute, resumeStalled, pollWatches, advanceAgentTasks, processDocumentJobs, setSecret, setFireResult } = vi.hoisted(() => {
   let tickSecret: string | undefined = "correct-horse";
   let fireResult: { data: unknown } | { error: { code: string; message: string; cause?: unknown } } = {
     data: { fired: 0, recurred: 0, completed: 0 },
@@ -16,6 +16,9 @@ const { container, execute, resumeStalled, pollWatches, processDocumentJobs, set
     execute: executeFn,
     resumeStalled: vi.fn(async () => ({ data: { resumed: 0 } })),
     pollWatches: vi.fn(async () => ({ data: { polled: 0, started: 0, paused: 0, failed: 0 } })),
+    advanceAgentTasks: vi.fn(
+      async (): Promise<{ data: unknown } | { error: { code: string; message: string } }> => ({ data: { worked: 0 } }),
+    ),
     processDocumentJobs: vi.fn(
       async (): Promise<{ data: unknown } | { error: { code: string; message: string } }> => ({
         data: { ran: 0, exhausted: 0 },
@@ -52,6 +55,7 @@ vi.mock("@wayfinder/application", () => ({
 }));
 vi.mock("@/lib/automation/unattended-runs", () => ({ kickUnattendedRun: vi.fn() }));
 vi.mock("@/lib/automation/event-watches", () => ({ buildPollDueWatches: () => ({ execute: pollWatches }) }));
+vi.mock("@/lib/automation/agent-tasks", () => ({ buildAdvanceAgentTasks: () => ({ execute: advanceAgentTasks }) }));
 vi.mock("@/lib/chat/document-generation-jobs", () => ({
   DOCUMENT_GENERATION_JOBS_PER_TICK: 1,
   buildProcessDocumentGenerationJobs: () => ({ execute: processDocumentJobs }),
@@ -110,6 +114,29 @@ describe("/api/internal/scheduler/tick", () => {
     await POST(tickRequest("correct-horse"));
 
     expect(pollWatches).not.toHaveBeenCalled();
+  });
+
+  it("works a batch of agent tasks before the slower document generation", async () => {
+    advanceAgentTasks.mockClear();
+    processDocumentJobs.mockClear();
+
+    await POST(tickRequest("correct-horse"));
+
+    expect(advanceAgentTasks).toHaveBeenCalledWith({ limit: 20 });
+    expect(advanceAgentTasks.mock.invocationCallOrder[0]).toBeLessThan(processDocumentJobs.mock.invocationCallOrder[0]!);
+  });
+
+  it("logs a failed agent task batch and still runs document generation", async () => {
+    processDocumentJobs.mockClear();
+    advanceAgentTasks.mockResolvedValueOnce({ error: { code: "INFRA_FAILURE", message: "db unavailable" } });
+
+    const response = await POST(tickRequest("correct-horse"));
+
+    expect(response.status).toBe(200);
+    expect(container.services.errorLogger.log).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("agent tasks") }),
+    );
+    expect(processDocumentJobs).toHaveBeenCalled();
   });
 
   it("runs document generation jobs a restart left behind, one per tick", async () => {

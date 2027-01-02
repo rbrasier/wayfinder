@@ -57,6 +57,7 @@ import {
   type UnresolvedSuggestion,
   type User,
 } from "@wayfinder/domain";
+import { InMemoryAgentTasks } from "../../agent-task/__fixtures__/agent-task-doubles";
 import type {
   IApprovalDecidedNotifier,
   NotifyOnApprovalDecidedInput,
@@ -523,7 +524,13 @@ export class FakeUnitOfWork implements IUnitOfWork {
 }
 
 export const unitOfWorkFor = (approvals: IApprovalRepository, sessions: ISessionRepository) =>
-  new FakeUnitOfWork({ approvals, sessions, sessionMessages: new InMemoryMessages() });
+  new FakeUnitOfWork({
+    approvals,
+    sessions,
+    sessionMessages: new InMemoryMessages(),
+    sessionStepOutputs: new InMemoryStepOutputs(),
+    agentTasks: new InMemoryAgentTasks(),
+  });
 
 export const approvalNode = (overrides: Partial<FlowNode> = {}): FlowNode => ({
   id: "node-appr",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FlowSnapshot } from "./flow-version";
 import {
   FLOW_EXPORT_FORMAT_VERSION,
+  formatVersionFor,
   MIN_SUPPORTED_FORMAT_VERSION,
   type FlowExportManifest,
 } from "./flow-export";
@@ -257,5 +258,25 @@ describe("validateManifest — dependency join key", () => {
 
     expect(result.error?.code).toBe("VALIDATION_FAILED");
     expect(result.error?.message).toContain("sourceId");
+  });
+});
+
+describe("format 2", () => {
+  const agent = { kind: "agent" as const, sourceId: "a", name: "Fraud check", nodeIds: ["node-1"] };
+
+  it("is stamped only when an archive names an agent, so others still open in older installs", () => {
+    expect(formatVersionFor([])).toBe(1);
+    expect(formatVersionFor([{ ...agent, kind: "skill" }])).toBe(1);
+    expect(formatVersionFor([agent])).toBe(2);
+  });
+
+  it("accepts an agent dependency", () => {
+    expect(validateManifest({ ...validManifest(), dependencies: [agent] }).data?.dependencies).toEqual([agent]);
+  });
+
+  it("still reads a format 1 archive", () => {
+    const migrated = migrateManifest({ ...validManifest(), formatVersion: 1 });
+
+    expect(migrated.data).toEqual({ ...validManifest(), formatVersion: 2 });
   });
 });

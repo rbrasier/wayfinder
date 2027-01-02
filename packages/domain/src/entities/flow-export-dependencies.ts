@@ -3,7 +3,7 @@ import type { FlowSnapshot } from "./flow-version";
 
 // A dependency as the snapshot carries it — by local id, because that is all a
 // stored flow holds. Turning `localId` into the portable name (`app_skills.name`
-// or `admin_mcp_servers.label`) needs a repository, so it happens in the export
+// `admin_mcp_servers.label` or `admin_agents.label`) needs a repository, so it happens in the export
 // use-case; the domain has none and stays pure.
 export interface FlowDependencyRef {
   kind: FlowExportDependencyKind;
@@ -12,6 +12,12 @@ export interface FlowDependencyRef {
   toolName?: string;
   nodeIds: string[];
 }
+
+const agentIdOf = (performer: unknown): string | null => {
+  if (typeof performer !== "object" || performer === null) return null;
+  const { kind, agentId } = performer as Record<string, unknown>;
+  return kind === "agent" && typeof agentId === "string" && agentId !== "" ? agentId : null;
+};
 
 const dependencyKey = (kind: FlowExportDependencyKind, localId: string, toolName?: string): string =>
   `${kind}:${localId}:${toolName ?? ""}`;
@@ -33,8 +39,8 @@ const toolRefsOf = (value: unknown): { serverId: string; toolName: string }[] =>
 };
 
 // Walks a snapshot for everything it needs from its host deployment: library
-// skills applied to a step, MCP tools a conversational step may call, and the
-// single tool a deterministic MCP node calls. An inline skill is embedded in the
+// skills applied to a step, MCP tools a conversational step may call, the single
+// tool a deterministic MCP node calls, and the agent an AI task is given to. An inline skill is embedded in the
 // snapshot and needs nothing; an approval node resolves its approver from the
 // directory at runtime and so carries no reference either (ADR-049 §3).
 //
@@ -79,6 +85,9 @@ export const collectDependencies = (snapshot: FlowSnapshot): FlowDependencyRef[]
     if (typeof serverId === "string" && serverId !== "" && typeof toolName === "string" && toolName !== "") {
       record("mcp_tool", serverId, node.id, toolName);
     }
+
+    const agentId = agentIdOf(node.config.performer);
+    if (agentId) record("agent", agentId, node.id);
   }
 
   return [...byKey.values()];

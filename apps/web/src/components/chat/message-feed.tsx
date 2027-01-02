@@ -9,6 +9,7 @@ import { resolveGeneratingDocumentState } from "./generating-document-state";
 import { MarkdownText } from "./markdown-text";
 import { messageTextSegments } from "./message-segments";
 import { DocumentCard } from "./document-card";
+import { AgentApprovalCard, type AgentTaskView } from "./agent-approval-card";
 import { AiTaskOutputCard } from "./ai-task-output-card";
 import { EmailSentCard } from "./email-sent-card";
 import { AiTaskReviewPrompt } from "./ai-task-review-prompt";
@@ -44,6 +45,7 @@ import { resolveApprovalDecisionDocument } from "./approval-decision-document";
 import { resolveApproverEditDocument } from "./approver-edit-document";
 import { showsDocumentCard, showsEditAffordance } from "./document-card-state";
 import { participantInitials, participantTint } from "./participant-identity";
+import { completionScore } from "@/lib/step-completion";
 import { streamingTail } from "./streaming-tail";
 
 interface ConfidenceAnnotation {
@@ -124,8 +126,15 @@ interface MessageFeedProps {
   // ends on a quiet indicator where that step's result will appear.
   // `reviewApprovalId` is set when an AI task's review falls to the viewer: the
   // feed then hands it to them instead of showing a waiting line.
-  pendingAutomation?: { message: string; stepName: string; reviewApprovalId: string | null } | null;
+  // `agentApproval` is the agent's task when the viewer must approve sending it.
+  pendingAutomation?: {
+    message: string;
+    stepName: string;
+    reviewApprovalId: string | null;
+    agentApproval: AgentTaskView | null;
+  } | null;
   onAutomationReviewed?: () => void;
+  onAgentApprovalDecided?: () => void;
   // What a step working with no turn streaming is doing ("Consulting ParlView…"),
   // reported over the session event bus; null when nothing is.
   backgroundActivity?: string | null;
@@ -255,6 +264,7 @@ export function MessageFeed({
   waitingOnToolLabel,
   pendingAutomation,
   onAutomationReviewed,
+  onAgentApprovalDecided,
   backgroundActivity,
 }: MessageFeedProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -351,7 +361,7 @@ export function MessageFeed({
 
           const { isAdvancing: isAdvancingMsg, docState } = resolveMilestoneState({
             role: msg.role,
-            confidence: msg.confidence,
+            confidence: completionScore(msg),
             stepNodeId: msg.stepNodeId,
             documentStatus: msg.documentStatus,
             hasDocument: Boolean(msg.document),
@@ -478,7 +488,7 @@ export function MessageFeed({
               {isAdvancingMsg && node && !isNeverDone && (
                 <MilestonePill
                   nodeName={node.name}
-                  confidence={msg.confidence ?? 0}
+                  confidence={msg.confidence}
                   documentState={docState}
                   onRegenerate={
                     docState === "failed" && onRegenerateDocument
@@ -629,7 +639,9 @@ export function MessageFeed({
       {pendingStepAdvance && <AdvancingBadge />}
 
       {pendingAutomation &&
-        (pendingAutomation.reviewApprovalId ? (
+        (pendingAutomation.agentApproval ? (
+          <AgentApprovalCard task={pendingAutomation.agentApproval} onDecided={() => onAgentApprovalDecided?.()} />
+        ) : pendingAutomation.reviewApprovalId ? (
           <AiTaskReviewPrompt
             approvalId={pendingAutomation.reviewApprovalId}
             stepName={pendingAutomation.stepName}
@@ -660,7 +672,7 @@ export function MessageFeed({
 
       {isComplete && !isStreaming && <FlowCompletePill />}
 
-      {dbMessages.length === 0 && !isStreaming && !error && (
+      {dbMessages.length === 0 && !isStreaming && !error && !pendingAutomation && (
         <div className="flex flex-1 items-center justify-center text-center text-[13px] text-[#666055]">
           <p>The conversation will begin once you send your first message.</p>
         </div>

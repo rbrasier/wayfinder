@@ -29,13 +29,12 @@ import {
   parseCustomHeaders,
   secondsToTimeoutMs,
   signInChange,
-  signInMethodOf,
   signInProblems,
   timeoutMsToSeconds,
-  type OAuthSettingsView,
   type SignInFieldValues,
   type SignInMethod,
 } from "@/components/admin/mcp-server-form-model";
+import { ConnectionCredentialsEditor } from "@/components/admin/connection-credentials-editor";
 import { McpSignInFields } from "@/components/admin/mcp-sign-in-fields";
 import { McpToolsPanel } from "@/components/admin/mcp-tools-panel";
 import { trpc } from "@/trpc/client";
@@ -46,86 +45,6 @@ const SELECT_CLASS =
   "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs";
 
 const EMPTY_SIGN_IN: SignInFieldValues = { token: "", oauth: oauthFieldsOf(null) };
-
-// Write-only credential entry for an existing server: a value typed here replaces
-// the saved one, and the saved values are never shown back.
-function CredentialsEditor({
-  serverId,
-  hasCredential,
-  hasAnySecret,
-  oauth,
-  onDone,
-}: {
-  serverId: string;
-  hasCredential: boolean;
-  hasAnySecret: boolean;
-  oauth: OAuthSettingsView | null;
-  onDone: () => void;
-}) {
-  const current = signInMethodOf({ hasCredential, oauth });
-  const [method, setMethod] = useState<SignInMethod>(current);
-  const [signIn, setSignIn] = useState<SignInFieldValues>({ token: "", oauth: oauthFieldsOf(oauth) });
-  const [headers, setHeaders] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const update = trpc.mcpServer.update.useMutation({ onSuccess: onDone, onError: (cause) => setError(cause.message) });
-
-  const save = () => {
-    const parsed = parseCustomHeaders(headers);
-    const problem = parsed.error ?? signInProblems(method, signIn, current)[0];
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    update.mutate({
-      id: serverId,
-      ...signInChange(method, signIn, current),
-      ...(headers.trim() ? { customHeaders: parsed.headers } : {}),
-    });
-  };
-
-  return (
-    <div className="space-y-2 py-2">
-      <McpSignInFields
-        idPrefix={`signin-${serverId}`}
-        method={method}
-        onMethodChange={setMethod}
-        values={signIn}
-        onValuesChange={setSignIn}
-        current={current}
-      />
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor={`headers-${serverId}`} className="text-xs">
-            Replace custom headers (one &quot;Name: value&quot; per line)
-          </Label>
-          <Textarea
-            id={`headers-${serverId}`}
-            rows={2}
-            value={headers}
-            onChange={(event) => setHeaders(event.target.value)}
-          />
-        </div>
-      </div>
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-      <div className="space-x-2">
-        <Button size="sm" onClick={save} disabled={update.isPending}>
-          {update.isPending ? "Saving…" : "Save credentials"}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => update.mutate({ id: serverId, bearerToken: null, customHeaders: null, oauth: null })}
-          disabled={update.isPending || !hasAnySecret}
-        >
-          Clear saved credentials
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onDone} disabled={update.isPending}>
-          Cancel
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 export function AdminMcpServersContent() {
   const utils = trpc.useUtils();
@@ -192,6 +111,12 @@ export function AdminMcpServersContent() {
     },
     onError: (cause, variables) => setRowError((current) => ({ ...current, [variables.id]: cause.message })),
   });
+  const updateCredentials = trpc.mcpServer.update.useMutation({
+    onSuccess: () => {
+      setOpenPanel(null);
+      invalidate();
+    },
+  });
   const disable = trpc.mcpServer.disable.useMutation({ onSuccess: invalidate });
   const enable = trpc.mcpServer.enable.useMutation({ onSuccess: invalidate });
   const remove = trpc.mcpServer.delete.useMutation({
@@ -233,8 +158,10 @@ export function AdminMcpServersContent() {
     });
   };
 
-  const togglePanel = (id: string, panel: "tools" | "credentials") =>
+  const togglePanel = (id: string, panel: "tools" | "credentials") => {
+    updateCredentials.reset();
     setOpenPanel((current) => (current?.id === id && current.panel === panel ? null : { id, panel }));
+  };
 
   return (
     <div className="h-full overflow-auto">
@@ -380,7 +307,7 @@ export function AdminMcpServersContent() {
                         {server.transport === "streamable-http" ? "Streamable HTTP" : "SSE"}
                       </TableCell>
                       <TableCell className="space-y-1">
-                        <Badge variant={classificationBadge(server.dataClassification).usableInFlows ? "default" : "outline"}>
+                        <Badge variant={classificationBadge(server.dataClassification).sendsRecordsOut ? "outline" : "default"}>
                           {classificationBadge(server.dataClassification).label}
                         </Badge>
                         <select
@@ -552,17 +479,12 @@ export function AdminMcpServersContent() {
                           {openPanel.panel === "tools" ? (
                             <McpToolsPanel serverId={server.id} />
                           ) : (
-                            <CredentialsEditor
-                              serverId={server.id}
-                              hasCredential={server.hasCredential}
-                              hasAnySecret={
-                                server.hasCredential || server.customHeaderNames.length > 0 || server.oauth !== null
-                              }
-                              oauth={server.oauth}
-                              onDone={() => {
-                                setOpenPanel(null);
-                                invalidate();
-                              }}
+                            <ConnectionCredentialsEditor
+                              connection={server}
+                              isSaving={updateCredentials.isPending}
+                              error={updateCredentials.error?.message ?? null}
+                              onSave={(change) => updateCredentials.mutate({ id: server.id, ...change })}
+                              onCancel={() => setOpenPanel(null)}
                             />
                           )}
                         </TableCell>

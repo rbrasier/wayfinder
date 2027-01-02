@@ -195,6 +195,11 @@ Outputs returned by an n8n workflow are mapped back into the session context usi
 
 _Why it matters:_ Without context mapping, n8n outputs are opaque to the AI. Explicit field mapping makes automation outputs first-class session data, so later steps — and the generated document — can use them like anything else the session gathered.
 
+### Agents on AI Tasks (A2A)
+An AI task can be done by an agent another team runs, instead of by Wayfinder's own AI. Admins register agents that speak the open Agent2Agent (A2A) protocol under **Admin → Agents** and mark each as internal or external; authors then pick one on the step. Wayfinder sends only the instruction, the inputs the author chose and the fields to return, waits in the background, and stores the answer as it was given. Before anything goes to an external agent, a person sees the request in the chat and approves it, unless the author turned that off. If the agent asks a question, a person answers it in the chat. If it cannot finish, the step's reviewer enters the result in the same place. The agent's name and its internal or external marker are kept on the result and in the audit log. Off by default; an admin turns on the `a2a_agents` flag. See the [agents guide](guides/a2a-agents.md).
+
+_Why it matters:_ Specialist teams are building their own agents, and people should not have to copy work between them and the process. The flow stays in charge: it always calls the agent, always knows what came back, and always has a named person to turn to when the agent falls short.
+
 ### Scheduled Sessions
 Flows can be configured to start sessions automatically on a cron schedule or fixed interval. Scheduled sessions run unattended via the background worker and proceed through all auto-nodes without human input.
 

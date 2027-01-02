@@ -43,6 +43,7 @@ const assertAutomationStepAllowed = async (
       isFeatureEnabledForUser: (userId, key, isAdmin) =>
         ctx.container.useCases.isFeatureEnabledForUser.execute(userId, key, isAdmin),
       getAutomationConfig: () => ctx.container.runtimeConfig.getAutomationConfig(),
+      findAgent: (id) => ctx.container.repos.remoteAgents.findById(id),
     },
     ctx.userId,
     ctx.isAdmin,

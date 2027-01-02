@@ -87,7 +87,7 @@ const formatBytes = (bytes: number): string =>
   bytes >= 1024 * 1024 ? `${Math.round(bytes / (1024 * 1024))} MB` : `${Math.round(bytes / 1024)} KB`;
 
 // Reads at most `maxBytes`, so an endless or oversized body cannot exhaust memory.
-const readCapped = async (response: Response, maxBytes: number): Promise<Result<string>> => {
+export const readCapped = async (response: Response, maxBytes: number): Promise<Result<string>> => {
   const reader = response.body?.getReader();
   if (!reader) return ok("");
   const chunks: Uint8Array[] = [];

@@ -1,9 +1,11 @@
 import {
+  aiTaskPerformerOf,
   buildFlowSnapshot,
   domainError,
   err,
   ok,
   verbatimTransformViolations,
+  type AiTaskNodeConfig,
   type Flow,
   type FlowSnapshot,
   type FlowVersion,
@@ -17,8 +19,9 @@ import {
   type McpNodeConfig,
   type Result,
 } from "@wayfinder/domain";
+import { findCallableAgent, type AgentLookup } from "../../services/find-callable-agent";
 
-// An imported flow whose skills or MCP tools did not resolve carries them on the
+// An imported flow whose skills, MCP tools or agents did not resolve carries them on the
 // nodes that wanted them (ADR-049 §4). Publishing such a flow would put a step
 // into production with a reference that silently does nothing, so it is refused
 // until an author picks a local replacement or removes the step's need for it.
@@ -29,11 +32,10 @@ const describeUnresolvedDependencies = (nodes: FlowNode[]): string[] =>
 
     return unresolved.map((dependency) => {
       const reference = dependency as { kind?: string; name?: string; toolName?: string };
-      const what =
-        reference.kind === "mcp_tool"
-          ? `MCP tool "${reference.toolName}" on server "${reference.name}"`
-          : `skill "${reference.name}"`;
-      return `${node.name} needs ${what}`;
+      if (reference.kind === "mcp_tool") {
+        return `${node.name} needs MCP tool "${reference.toolName}" on server "${reference.name}"`;
+      }
+      return `${node.name} needs ${reference.kind === "agent" ? "agent" : "skill"} "${reference.name}"`;
     });
   });
 
@@ -54,6 +56,7 @@ export class PublishFlowVersion {
     private readonly flowVersions: IFlowVersionRepository,
     private readonly auditLogger: IAuditLogger,
     private readonly mcpServers: IMcpServerRepository,
+    private readonly agentLookup: AgentLookup,
   ) {}
 
   async execute(input: PublishFlowVersionInput): Promise<Result<FlowVersion>> {
@@ -123,6 +126,17 @@ export class PublishFlowVersion {
       );
     }
 
+    const unavailable = await this.describeUnavailableAgents(nodesResult.data);
+    if (unavailable.error) return unavailable;
+    if (unavailable.data.length > 0) {
+      return err(
+        domainError(
+          "VALIDATION_FAILED",
+          `This flow cannot be published because an agent it uses cannot be called: ${unavailable.data.join("; ")}`,
+        ),
+      );
+    }
+
     return ok(buildFlowSnapshot(flow, nodesResult.data, edgesResult.data));
   }
 
@@ -145,6 +159,21 @@ export class PublishFlowVersion {
       if (!server.data?.verbatimOnly) continue;
 
       described.push(`${node.name} — ${violations.join("; ")}`);
+    }
+    return ok(described);
+  }
+
+  // Caught here so an author learns before the first run does (ADR-071 §2).
+  private async describeUnavailableAgents(nodes: FlowNode[]): Promise<Result<string[]>> {
+    const described: string[] = [];
+    for (const node of nodes) {
+      if (node.type !== "ai_task") continue;
+      const performer = aiTaskPerformerOf(node.config as unknown as AiTaskNodeConfig);
+      if (performer.kind !== "agent" || !performer.agentId) continue;
+
+      const found = await findCallableAgent(this.agentLookup, performer.agentId);
+      if (found.error) return found;
+      if (found.data.unavailable) described.push(`${node.name} — ${found.data.unavailable}`);
     }
     return ok(described);
   }

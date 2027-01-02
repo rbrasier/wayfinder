@@ -176,6 +176,10 @@ describe("automation flags default off (ADR-041 §4)", () => {
     expect((await useCase.execute("extraction_flows")).data).toBe(true);
   });
 
+  it("counts agents on AI tasks among the experimental flags", () => {
+    expect(EXPERIMENTAL_FEATURE_FLAGS).toContain("a2a_agents");
+  });
+
   it.each([...EXPERIMENTAL_FEATURE_FLAGS])(
     "reports experimental flag %s disabled when there is no flag row",
     async (key) => {

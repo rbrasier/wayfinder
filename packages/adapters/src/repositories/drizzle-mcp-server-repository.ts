@@ -4,7 +4,6 @@ import {
   ok,
   type IMcpServerRepository,
   type ListMcpServersInput,
-  type McpOAuthSettings,
   type McpServer,
   type McpServerStatus,
   type McpServerUpdate,
@@ -15,48 +14,9 @@ import { desc, eq } from "drizzle-orm";
 import type { SettingsEncryptionService } from "../config/settings-encryption";
 import type { Database } from "../db/client";
 import { admin_mcp_servers } from "../db/schema/admin";
+import { oauthColumns, oauthOf, readHeaderNames } from "./connection-sign-in-columns";
 
 export type McpServerRow = typeof admin_mcp_servers.$inferSelect;
-
-// Header names only — values never leave the secret store (ADR-062 §8). A
-// ciphertext that will not decrypt (rotated key, tampered row) lists as no
-// headers rather than failing every read of the server list.
-const readHeaderNames = (ciphertext: string | null, encryption: SettingsEncryptionService): string[] => {
-  if (!ciphertext) return [];
-  try {
-    const parsed: unknown = JSON.parse(encryption.decrypt(ciphertext));
-    return typeof parsed === "object" && parsed !== null ? Object.keys(parsed) : [];
-  } catch {
-    return [];
-  }
-};
-
-const oauthOf = (row: McpServerRow): McpOAuthSettings | null => {
-  if (!row.oauth_token_url || !row.oauth_client_id) return null;
-  return {
-    tokenUrl: row.oauth_token_url,
-    clientId: row.oauth_client_id,
-    scope: row.oauth_scope,
-    audience: row.oauth_audience,
-    clientAuthMethod: row.oauth_client_auth_method ?? "client_secret_basic",
-  };
-};
-
-type OAuthColumns = Partial<
-  Pick<McpServerRow, "oauth_token_url" | "oauth_client_id" | "oauth_scope" | "oauth_audience" | "oauth_client_auth_method">
->;
-
-// The settings only — the client secret is written by the secret store.
-export const oauthColumns = (oauth: McpOAuthSettings | null | undefined): OAuthColumns => {
-  if (oauth === undefined) return {};
-  return {
-    oauth_token_url: oauth?.tokenUrl ?? null,
-    oauth_client_id: oauth?.clientId ?? null,
-    oauth_scope: oauth?.scope ?? null,
-    oauth_audience: oauth?.audience ?? null,
-    oauth_client_auth_method: oauth?.clientAuthMethod ?? null,
-  };
-};
 
 export const toMcpServerEntity = (row: McpServerRow, encryption: SettingsEncryptionService): McpServer => ({
   id: row.id,

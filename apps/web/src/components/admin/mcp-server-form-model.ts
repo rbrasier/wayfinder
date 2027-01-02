@@ -19,15 +19,15 @@ export const CLASSIFICATION_OPTIONS: readonly { value: Classification; label: st
   },
   {
     value: "external-write",
-    label: "Sends records out",
-    description: "Sends Wayfinder's records to another system. Registered here but never offered to or run by a flow.",
+    label: "External (sends records out)",
+    description: "Sends Wayfinder's records to another system. Usable in flows; marked External to authors and on every audit entry.",
   },
 ];
 
-const BADGES: Record<Classification, { label: string; usableInFlows: boolean }> = {
-  internal: { label: "Internal", usableInFlows: true },
-  "public-read": { label: "Public data", usableInFlows: true },
-  "external-write": { label: "Sends records out", usableInFlows: false },
+const BADGES: Record<Classification, { label: string; sendsRecordsOut: boolean }> = {
+  internal: { label: "Internal", sendsRecordsOut: false },
+  "public-read": { label: "Public data", sendsRecordsOut: false },
+  "external-write": { label: "External", sendsRecordsOut: true },
 };
 
 export const classificationBadge = (classification: Classification) => BADGES[classification];
@@ -174,6 +174,25 @@ export const signInProblems = (method: SignInMethod, values: SignInFieldValues, 
   if (!values.oauth.clientId.trim()) problems.push("Enter the client ID.");
   if (!values.oauth.clientSecret.trim() && current !== "oauth") problems.push("Enter the client secret.");
   return problems;
+};
+
+export interface CredentialChange extends SignInChange {
+  customHeaders?: Record<string, string>;
+}
+
+// What changing the saved credentials of an MCP server or an agent sends, or the
+// first thing to fix. Headers left blank are kept.
+export const credentialChangeFrom = (
+  method: SignInMethod,
+  values: SignInFieldValues,
+  headersText: string,
+  current: SignInMethod,
+): { change: CredentialChange; problem: null } | { change: null; problem: string } => {
+  const parsed = parseCustomHeaders(headersText);
+  const problem = parsed.error ?? signInProblems(method, values, current)[0];
+  if (problem) return { change: null, problem };
+  const signIn = signInChange(method, values, current);
+  return { change: headersText.trim() ? { ...signIn, customHeaders: parsed.headers } : signIn, problem: null };
 };
 
 const STATUS_KINDS: readonly StatusKind[] = ["ok", "no-data", "source-unavailable", "upstream-gap"];

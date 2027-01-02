@@ -52,16 +52,22 @@ const build = (options: { cached: Record<string, CachedMcpTool[]>; live?: IMcpCl
 };
 
 describe("McpServerDirectory", () => {
-  it("offers internal and public-data servers, never ones that send records out", async () => {
-    const { directory } = build({ cached: { internal: [cachedTool("internal", "a")], reader: [cachedTool("reader", "b")] } });
+  it("offers every active server, whatever its classification", async () => {
+    const { directory } = build({ cached: {} });
 
     const listed = await directory.listServersWithTools();
 
-    expect(listed.data?.map((entry) => entry.server.id)).toEqual(["internal", "reader"]);
+    expect(listed.data?.map((entry) => entry.server.id)).toEqual(["internal", "reader", "writer"]);
   });
 
   it("reads tools from the cache without calling the server", async () => {
-    const { directory, client } = build({ cached: { internal: [cachedTool("internal", "a")], reader: [cachedTool("reader", "b")] } });
+    const { directory, client } = build({
+      cached: {
+        internal: [cachedTool("internal", "a")],
+        reader: [cachedTool("reader", "b")],
+        writer: [cachedTool("writer", "c")],
+      },
+    });
 
     const listed = await directory.listServersWithTools();
 
@@ -70,7 +76,9 @@ describe("McpServerDirectory", () => {
   });
 
   it("lists live and caches the result when a server has nothing cached", async () => {
-    const { directory, client, tools } = build({ cached: { internal: [cachedTool("internal", "a")] } });
+    const { directory, client, tools } = build({
+      cached: { internal: [cachedTool("internal", "a")], writer: [cachedTool("writer", "c")] },
+    });
 
     const listed = await directory.listServersWithTools();
 
@@ -84,6 +92,6 @@ describe("McpServerDirectory", () => {
 
     const listed = await directory.listServersWithTools();
 
-    expect(listed.data?.map((entry) => entry.tools)).toEqual([[], []]);
+    expect(listed.data?.map((entry) => entry.tools)).toEqual([[], [], []]);
   });
 });

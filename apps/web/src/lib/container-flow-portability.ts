@@ -12,6 +12,7 @@ import type {
   IFlowRepository,
   IMcpServerRepository,
   IObjectStorage,
+  IRemoteAgentRepository,
   ISkillRepository,
 } from "@wayfinder/domain";
 
@@ -23,6 +24,7 @@ interface FlowPortabilityDeps {
   auditLogger: IAuditLogger;
   // Taken whole so the root container does not have to reach into it twice.
   skillsAndMcp: { repos: { skills: ISkillRepository; mcpServers: IMcpServerRepository } };
+  remoteAgents: IRemoteAgentRepository;
   // The version stamped into every manifest's `exportedFrom`. Read here rather
   // than in the root container, which has no other reason to know it.
   appVersion?: string;
@@ -38,6 +40,7 @@ export const buildFlowPortability = ({
   objectStorage,
   auditLogger,
   skillsAndMcp,
+  remoteAgents,
   appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "unknown",
 }: FlowPortabilityDeps) => {
   const flowArchive = new ZipFlowArchive();
@@ -50,17 +53,19 @@ export const buildFlowPortability = ({
       flowEdges,
       skills,
       mcpServers,
+      remoteAgents,
       objectStorage,
       flowArchive,
       auditLogger,
       appVersion,
       sha256Bytes,
     ),
-    inspectFlowImport: new InspectFlowImport(flowArchive, skills, mcpServers),
+    inspectFlowImport: new InspectFlowImport(flowArchive, skills, mcpServers, remoteAgents),
     importFlow: new ImportFlow(
       flowArchive,
       skills,
       mcpServers,
+      remoteAgents,
       objectStorage,
       flows,
       flowNodes,

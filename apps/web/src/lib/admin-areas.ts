@@ -53,6 +53,7 @@ const ADMIN_PATH_AREAS: readonly { readonly prefix: string; readonly area: Admin
   { prefix: "/admin/schedules", area: "technical" },
   { prefix: "/admin/skills", area: "technical" },
   { prefix: "/admin/mcp-servers", area: "technical" },
+  { prefix: "/admin/agents", area: "technical" },
   { prefix: "/admin/event-watches", area: "technical" },
   { prefix: "/admin/users", area: "users" },
   { prefix: "/admin/groups", area: "users" },

@@ -219,6 +219,38 @@ describe("rewriteSnapshot — unresolved dependencies", () => {
   });
 });
 
+describe("rewriteSnapshot — agents", () => {
+  const performer = { kind: "agent", agentId: "source-agent", timeLimitMinutes: 60 };
+  const dependency: FlowExportDependency = { kind: "agent", sourceId: "source-agent", name: "Fraud check", nodeIds: ["node-1"] };
+
+  it("points the task at the local agent, keeping its time limit", () => {
+    const rewritten = rewriteSnapshot(snapshotOf([node("node-1", "ai_task", { performer })]), {
+      ...emptyResolution,
+      resolved: [{ dependency, localId: "local-agent" }],
+    });
+
+    expect(rewritten.nodes[0]!.config.performer).toEqual({ ...performer, agentId: "local-agent" });
+  });
+
+  it("clears an agent that did not resolve and flags the step", () => {
+    const rewritten = rewriteSnapshot(snapshotOf([node("node-1", "ai_task", { performer })]), {
+      ...emptyResolution,
+      unresolved: [dependency],
+    });
+
+    expect(rewritten.nodes[0]!.config).toEqual({
+      performer: { ...performer, agentId: null },
+      unresolvedDependencies: [dependency],
+    });
+  });
+
+  it("leaves a task done by Wayfinder's AI alone", () => {
+    const config = { performer: { kind: "wayfinder" } };
+
+    expect(rewriteSnapshot(snapshotOf([node("node-1", "ai_task", config)]), emptyResolution).nodes[0]!.config).toEqual(config);
+  });
+});
+
 describe("rewriteSnapshot — purity", () => {
   it("does not mutate the snapshot it is given", () => {
     const snapshot = snapshotOf([

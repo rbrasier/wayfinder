@@ -11,6 +11,7 @@ import type { Database } from "../db/client";
 import { ai_flow_observations, ai_usage_events } from "../db/schema/ai";
 import { app_error_log } from "../db/schema/app";
 import { core_audit_log } from "../db/schema/core";
+import { job_agent_tasks } from "../db/schema/job";
 import {
   app_extraction_runs,
   app_notification_log,
@@ -80,6 +81,15 @@ const RETENTION_TARGETS: Record<RetentionTargetKey, RetentionTarget> = {
     table: app_extraction_runs,
     idColumn: app_extraction_runs.id,
     timestampColumn: app_extraction_runs.created_at,
+  },
+  // Aged from when it finished, which is null while a task is open, so one still
+  // being worked or waiting for a person is never swept (ADR-071 §7).
+  job_agent_tasks: {
+    tableName: "job_agent_tasks",
+    table: job_agent_tasks,
+    idColumn: job_agent_tasks.id,
+    timestampColumn: job_agent_tasks.finished_at,
+    sessionColumn: job_agent_tasks.session_id,
   },
 };
 

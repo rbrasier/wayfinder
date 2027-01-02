@@ -28,7 +28,7 @@ Add to the developer-owned registry:
 
 | Key | Grants |
 | --- | ------ |
-| `admin:technical` | Configuration (AI, Integrations, Storage & uploads, Notifications, presentation/branding, automation settings), Flags, Errors, Schedules, n8n integration lookups, and the whole **Advanced Flow Settings** group: Skills, MCP Servers, Event Watch (Knowledge through `knowledge:curate`, §2) |
+| `admin:technical` | Configuration (AI, Integrations, Storage & uploads, Notifications, presentation/branding, automation settings), Flags, Errors, Schedules, n8n integration lookups, and the whole **Advanced Flow Settings** group: Skills, MCP Servers, Agents (ADR-071), Event Watch (Knowledge through `knowledge:curate`, §2) |
 | `admin:users` | Users, Groups, Organisations, and assigning/removing **non-admin** roles |
 | `admin:oversight` | Value / Flow Reports / Flow Health dashboards, All Chats, All Flows, Synthesise (all), Usage, Audit and legal holds |
 

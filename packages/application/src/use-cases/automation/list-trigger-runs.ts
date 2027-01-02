@@ -1,6 +1,9 @@
 import {
   deriveRunStatus,
+  isAgentTaskWaitingOnPerson,
   ok,
+  type FlowNode,
+  type IAgentTaskRepository,
   type IApprovalRepository,
   type IUnattendedRunRepository,
   type Result,
@@ -13,6 +16,7 @@ export interface ListTriggerRunsDependencies {
   runs: Pick<IUnattendedRunRepository, "listByTriggerSource">;
   graph: SessionGraphDependencies;
   approvals: Pick<IApprovalRepository, "findPendingByNode">;
+  agentTasks: Pick<IAgentTaskRepository, "findLatest">;
 }
 
 export interface TriggerRunSummary {
@@ -42,10 +46,6 @@ export class ListTriggerRuns {
     const node = graph.error
       ? undefined
       : graph.data.nodes.find((candidate) => candidate.id === session.currentNodeId);
-    const pending =
-      node?.type === "ai_task" && session.status === "active"
-        ? await this.dependencies.approvals.findPendingByNode(session.id, node.id)
-        : null;
 
     return {
       sessionId: session.id,
@@ -54,12 +54,23 @@ export class ListTriggerRuns {
         sessionStatus: session.status,
         runError: session.runError,
         currentNodeType: node?.type ?? null,
-        hasPendingReview: Boolean(pending && !pending.error && pending.data),
+        hasPendingReview: await this.waitsOnPerson(session, node),
       }),
       currentStepName: node?.name ?? null,
       error: session.runError?.message ?? null,
       startedAt: session.createdAt,
       updatedAt: session.updatedAt,
     };
+  }
+
+  // An AI task can wait on a reviewer, or on someone to help its agent.
+  private async waitsOnPerson(session: Session, node: FlowNode | undefined): Promise<boolean> {
+    if (node?.type !== "ai_task" || session.status !== "active") return false;
+    const [review, agentTask] = await Promise.all([
+      this.dependencies.approvals.findPendingByNode(session.id, node.id),
+      this.dependencies.agentTasks.findLatest(session.id, node.id),
+    ]);
+    if (!review.error && review.data) return true;
+    return Boolean(!agentTask.error && agentTask.data && isAgentTaskWaitingOnPerson(agentTask.data.state));
   }
 }

@@ -3,8 +3,11 @@ import {
   DEFAULT_ITEM_CAP,
   domainError,
   err,
+  promptValue,
+  supplyingAgentOf,
   type ApprovalChangeRequest,
   type FlowContextDoc,
+  type GatheredContextItem,
   type ILanguageModel,
   type IValueSetProvider,
   type Result,
@@ -68,7 +71,7 @@ export interface ExtractStructuredFieldsInput {
   // earlier steps, then insights accumulated across the conversation. Optional
   // so document generation keeps its existing prompt byte-for-byte.
   priorStepOutputs?: SessionStepOutput[];
-  insights?: { key: string; value: string }[];
+  insights?: GatheredContextItem[];
   // Approver corrections that have not yet been signed off. Ranked above every
   // other section because they are the one input that *contradicts* the rest:
   // the transcript and the captured step data both still state the value the
@@ -87,7 +90,7 @@ const buildStepOutputsSection = (outputs: SessionStepOutput[]): string => {
   const lines = outputs.flatMap((output) =>
     output.fields
       .filter((stepField) => stepField.value.trim().length > 0)
-      .map((stepField) => `- ${stepField.label}: ${stepField.value}`),
+      .map((stepField) => `- ${stepField.label}: ${promptValue(stepField.value, supplyingAgentOf(stepField))}`),
   );
   if (lines.length === 0) return "";
   return `\nData captured by earlier steps (most reliable):\n${lines.join("\n")}`;
@@ -103,10 +106,10 @@ const buildChangeRequestsSection = (requests: ApprovalChangeRequest[]): string =
   return `\nOutstanding change requests from approvers (highest priority). These were raised after the session context below and have not yet been signed off — apply them, and where one contradicts anything else here, the change request wins:\n${lines.join("\n")}`;
 };
 
-const buildInsightsSection = (insights: { key: string; value: string }[]): string => {
+const buildInsightsSection = (insights: GatheredContextItem[]): string => {
   const lines = insights
     .filter((insight) => insight.value.trim().length > 0)
-    .map((insight) => `- ${insight.key}: ${insight.value}`);
+    .map((insight) => `- ${insight.key}: ${promptValue(insight.value, insight.suppliedByAgent)}`);
   if (lines.length === 0) return "";
   return `\nInsights gathered so far:\n${lines.join("\n")}`;
 };

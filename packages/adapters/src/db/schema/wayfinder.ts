@@ -552,6 +552,7 @@ export const app_notification_log = pgTable(
         "unattended_run_failed",
         "unattended_awaiting_person",
         "watch_paused",
+        "agent_task_needs_person",
       ],
     }).notNull(),
     resource_type: text("resource_type", {

@@ -1,6 +1,5 @@
 import {
   err,
-  isFlowUsableClassification,
   ok,
   type IMcpClient,
   type IMcpServerDirectory,
@@ -28,9 +27,8 @@ export class McpServerDirectory implements IMcpServerDirectory {
     const serversResult = await this.servers.list();
     if (serversResult.error) return err(serversResult.error);
 
-    const usable = serversResult.data.filter((server) => isFlowUsableClassification(server.dataClassification));
     const withTools: McpServerWithTools[] = [];
-    for (const server of usable) {
+    for (const server of serversResult.data) {
       withTools.push({ server, tools: await this.toolsFor(server) });
     }
     return ok(withTools);

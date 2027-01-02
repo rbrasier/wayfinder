@@ -37,6 +37,7 @@ const setUp = (scenario: Scenario) => {
     repos: {
       flows: { findById: async () => ok(flow) },
       approvals: { listBySession: async () => ok([]) },
+      agentTasks: { listBySession: async () => ok([]) },
       users: {
         findById: async () => ok({ email: "someone@agency.test" }),
         findByIds: async (ids: string[]) =>

@@ -15,6 +15,7 @@ const FEATURE_NAMES: Record<ExperimentalFeatureFlag, string> = {
   view_as_user: "View as user",
   flow_portability: "Flow export, import and duplicate",
   lookup_sources: "Lookup sources",
+  a2a_agents: "Using agents",
 };
 
 // The caller's own reading of an experimental flag, honouring its role scoping

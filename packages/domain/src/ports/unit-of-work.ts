@@ -1,6 +1,8 @@
+import type { IAgentTaskRepository } from "./agent-task-repository";
 import type { IApprovalRepository } from "./approval-repository";
 import type { ISessionMessageRepository } from "./session-message-repository";
 import type { ISessionRepository } from "./session-repository";
+import type { ISessionStepOutputRepository } from "./session-step-output-repository";
 import type { Result } from "../result";
 
 // Repositories bound to a single transaction. A use case that writes more than
@@ -11,6 +13,8 @@ export interface TransactionalRepositories {
   sessions: ISessionRepository;
   sessionMessages: ISessionMessageRepository;
   approvals: IApprovalRepository;
+  sessionStepOutputs: ISessionStepOutputRepository;
+  agentTasks: IAgentTaskRepository;
 }
 
 export interface IUnitOfWork {

@@ -1,6 +1,8 @@
+import type { AgentTaskNeed } from "@wayfinder/domain";
 import type { EmailContent } from "./templates";
 
-// Subject/body builders for the three unattended-run alerts (ADR-065 §6). Kept
+// Subject/body builders for the alerts sent when a run needs a person (ADR-065 §6,
+// ADR-071 §6). Kept
 // beside templates.ts in the same no-framework style; bodies stay to names, the
 // reason and a link, so no step output reaches an inbox.
 
@@ -49,6 +51,39 @@ export const buildAwaitingPersonEmail = (input: {
     input.sessionUrl,
     "Open the run",
   );
+
+interface AgentNeedsPerson {
+  runName: string;
+  stepName: string;
+  agentName: string;
+  sessionUrl: string;
+}
+
+const AGENT_NEED_COPY: Record<AgentTaskNeed, (input: AgentNeedsPerson) => { subject: string; lines: string[] }> = {
+  approval: ({ agentName, stepName, runName }) => ({
+    subject: `'${stepName}' needs your approval before it goes to ${agentName}`,
+    lines: [
+      `'${stepName}' in '${runName}' is done by ${agentName}, which is run outside your organisation.`,
+      "Nothing has been sent yet. Open the chat to see what would be sent, then approve it or stop it going.",
+    ],
+  }),
+  reply: ({ agentName, stepName, runName }) => ({
+    subject: `${agentName} has a question about '${stepName}'`,
+    lines: [`${agentName} is working on '${stepName}' in '${runName}' and is waiting for your answer.`],
+  }),
+  result: ({ agentName, stepName, runName }) => ({
+    subject: `'${stepName}' needs you to enter its result`,
+    lines: [
+      `${agentName} gave no result for '${stepName}' in '${runName}'.`,
+      "Open the chat to enter the result yourself, ask the agent to try again, or stop the run.",
+    ],
+  }),
+};
+
+export const buildAgentNeedsPersonEmail = (input: AgentNeedsPerson & { need: AgentTaskNeed }): EmailContent => {
+  const { subject, lines } = AGENT_NEED_COPY[input.need](input);
+  return build(subject, lines, input.sessionUrl, "Open the chat");
+};
 
 export const buildWatchPausedEmail = (input: {
   watchName: string;

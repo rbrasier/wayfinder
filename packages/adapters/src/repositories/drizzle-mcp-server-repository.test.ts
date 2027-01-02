@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SettingsEncryptionService } from "../config/settings-encryption";
-import { oauthColumns, toMcpServerEntity, type McpServerRow } from "./drizzle-mcp-server-repository";
+import { oauthColumns } from "./connection-sign-in-columns";
+import { toMcpServerEntity, type McpServerRow } from "./drizzle-mcp-server-repository";
 
 const encryption = new SettingsEncryptionService(Buffer.alloc(32, 7));
 

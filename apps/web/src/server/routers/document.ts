@@ -12,6 +12,7 @@ import type {
   DocumentEdit,
   SessionStatus,
   StepOutputField,
+  StepOutputSupplier,
   TemplateField,
 } from "@wayfinder/domain";
 import { accessError, authorizeSessionAccess } from "@/lib/session-access";
@@ -86,17 +87,28 @@ const resolveDisplayFields = (
 // Who made each edit, as the reader should see them. Resolved once per distinct
 // editor rather than per edit, and never allowed to fail the query: a deleted
 // account costs the name, not the record of what changed.
-const resolveEditorNames = async (
+const resolveEditorNames = (
   container: Container,
   editHistory: readonly DocumentEdit[],
-): Promise<Map<string, string>> => {
-  const userIds = [
-    ...new Set(
-      editHistory
-        .map((entry) => entry.editedByUserId)
-        .filter((userId): userId is string => userId !== null),
-    ),
-  ];
+): Promise<Map<string, string>> =>
+  resolveUserNames(
+    container,
+    editHistory.map((entry) => entry.editedByUserId).filter((userId): userId is string => userId !== null),
+  );
+
+// Who gave an AI task's result when Wayfinder's own AI did not (ADR-071 §7), with the
+// agent's class as it was at the time.
+const describeSupplier = async (container: Container, supplier: StepOutputSupplier | undefined) => {
+  if (!supplier) return null;
+  if (supplier.kind === "agent") {
+    return { kind: supplier.kind, name: supplier.agentName, classification: supplier.classification };
+  }
+  const names = await resolveUserNames(container, [supplier.userId]);
+  return { kind: supplier.kind, name: names.get(supplier.userId) ?? null, noResultReason: supplier.noResultReason };
+};
+
+const resolveUserNames = async (container: Container, ids: readonly string[]): Promise<Map<string, string>> => {
+  const userIds = [...new Set(ids)];
 
   const names = new Map<string, string>();
   await Promise.all(
@@ -260,6 +272,7 @@ export const documentRouter = router({
         editedAt: message.document?.editedAt ?? null,
         editedByUserId: message.document?.editedByUserId ?? null,
         fields,
+        supplier: await describeSupplier(ctx.container, stepFields[0]?.suppliedBy),
         editSummary: {
           edits: summary.edits.map((entry) => ({
             editedAt: entry.editedAt,

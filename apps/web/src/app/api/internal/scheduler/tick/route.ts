@@ -3,6 +3,7 @@ import { SystemClock } from "@wayfinder/adapters";
 import { getContainer } from "@/lib/container";
 import { ScheduledSessionFireHandler } from "@/lib/scheduler/scheduled-session-fire-handler";
 import { kickUnattendedRun } from "@/lib/automation/unattended-runs";
+import { buildAdvanceAgentTasks } from "@/lib/automation/agent-tasks";
 import { buildPollDueWatches } from "@/lib/automation/event-watches";
 import {
   DOCUMENT_GENERATION_JOBS_PER_TICK,
@@ -14,6 +15,7 @@ import {
 const STALLED_RUN_AFTER_MS = 60_000;
 const STALLED_RUNS_PER_TICK = 20;
 const WATCHES_PER_TICK = 20;
+const AGENT_TASKS_PER_TICK = 20;
 
 type Container = ReturnType<typeof getContainer>;
 
@@ -35,6 +37,13 @@ const pollEventWatches = async (container: Container): Promise<void> => {
   if (polled.error) await logTickError(container, `Polling event watches failed: ${polled.error.message}`, polled.error.code);
 };
 
+// Sends, polls and finishes tasks handed to registered agents (ADR-071 §3). Awaited
+// for the reason below; each request to an agent has its own time limit.
+const advanceAgentTasks = async (container: Container): Promise<void> => {
+  const worked = await buildAdvanceAgentTasks(container).execute({ limit: AGENT_TASKS_PER_TICK });
+  if (worked.error) await logTickError(container, `Working agent tasks failed: ${worked.error.message}`, worked.error.code);
+};
+
 // Awaited, not kicked: on Lambda this request is the only thing keeping the run
 // alive. Runs last, so a long generation never holds up the schedules above it.
 const runDocumentGenerationJobs = async (container: Container): Promise<void> => {
@@ -49,8 +58,8 @@ const runDocumentGenerationJobs = async (container: Container): Promise<void> =>
 // Internal endpoint driven by the API server's scheduler heartbeat. It claims
 // due schedules, fires them (advancing the session + generating the next
 // message), recurs/completes, and records each fire to the run log. It also
-// sweeps stalled unattended runs, polls due event watches, and runs document
-// generation jobs Proceed queued that a restart or a frozen Lambda left behind. Protected by
+// sweeps stalled unattended runs, polls due event watches, works tasks
+// handed to registered agents, and runs document generation jobs Proceed queued that a restart or a frozen Lambda left behind. Protected by
 // a shared secret so only the heartbeat can trigger it.
 export async function POST(req: Request): Promise<Response> {
   const container = getContainer();
@@ -92,6 +101,7 @@ export async function POST(req: Request): Promise<Response> {
     await logTickError(container, `Resuming stalled unattended runs failed: ${resumed.error.message}`, resumed.error.code);
   }
   await pollEventWatches(container);
+  await advanceAgentTasks(container);
   await runDocumentGenerationJobs(container);
 
   return Response.json({ data: result.data });

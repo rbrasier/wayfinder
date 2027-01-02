@@ -65,6 +65,8 @@ export class AuditingMcpClient implements IMcpClient {
       resourceId: server.id,
       metadata: {
         toolName,
+        // The class at the time of the call; an admin can change it later.
+        dataClassification: server.dataClassification,
         path: context?.path ?? null,
         sessionId: context?.sessionId ?? null,
         flowId: context?.flowId ?? null,

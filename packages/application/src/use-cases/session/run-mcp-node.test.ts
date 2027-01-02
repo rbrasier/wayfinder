@@ -238,12 +238,12 @@ describe("RunMcpNode", () => {
     expect(queue.enqueue).not.toHaveBeenCalled();
   });
 
-  it("refuses to queue a call to a server that sends records out", async () => {
+  it("queues a call to a server that sends records out", async () => {
     const queue = makeQueue();
     const result = await run({ server: { ...activeServer, dataClassification: "external-write" }, queue });
 
-    expect(result.error?.code).toBe("VALIDATION_FAILED");
-    expect(queue.enqueue).not.toHaveBeenCalled();
+    expect(result.data?.status).toBe("pending");
+    expect(queue.enqueue).toHaveBeenCalledOnce();
   });
 
   it("refuses a verbatim-only server whose step is configured to reshape the result", async () => {

@@ -1,5 +1,5 @@
 import { deriveStepKeys } from "./approval-record";
-import type { AiTaskNodeConfig, EmailNodeConfig } from "./flow-node";
+import type { AiTaskNodeConfig, AiTaskPerformer, EmailNodeConfig } from "./flow-node";
 
 // An AI task proceeds with whatever it produced unless its author asks for a
 // review when the model is unsure; 0 lets every result through.
@@ -25,7 +25,7 @@ const reviewerIsComplete = (config: AiTaskNodeConfig): boolean => {
 
 // Which part of the step editor a problem belongs to, so the editor can show
 // it beside that field rather than in a list the author has to match up.
-export type AiTaskProblemField = "instruction" | "inputs" | "outputs" | "threshold" | "reviewer";
+export type AiTaskProblemField = "performer" | "instruction" | "inputs" | "outputs" | "threshold" | "reviewer";
 
 export interface StepProblem<Field extends string> {
   field: Field;
@@ -41,20 +41,56 @@ export type AiTaskInputMode = "all" | "selected";
 export const aiTaskInputModeOf = (config: AiTaskNodeConfig): AiTaskInputMode =>
   config.inputMode ?? ((config.inputFields ?? []).length > 0 ? "selected" : "all");
 
+export const DEFAULT_AGENT_TIME_LIMIT_MINUTES = 60;
+export const MIN_AGENT_TIME_LIMIT_MINUTES = 1;
+export const MAX_AGENT_TIME_LIMIT_MINUTES = 10_080;
+
+// A config saved before the choice existed is done by Wayfinder's AI.
+export const aiTaskPerformerOf = (config: Pick<AiTaskNodeConfig, "performer">): AiTaskPerformer =>
+  config.performer ?? { kind: "wayfinder" };
+
+export const asksBeforeSendingToAgent = (config: Pick<AiTaskNodeConfig, "performer">): boolean => {
+  const performer = aiTaskPerformerOf(config);
+  return performer.kind === "agent" && performer.sendsWithoutApproval !== true;
+};
+
+export const allowsNoAgentResult = (config: Pick<AiTaskNodeConfig, "performer">): boolean => {
+  const performer = aiTaskPerformerOf(config);
+  return performer.kind === "agent" && performer.allowsNoResult === true;
+};
+
+const agentProblems = (
+  config: AiTaskNodeConfig,
+  performer: Extract<AiTaskPerformer, { kind: "agent" }>,
+): StepProblem<AiTaskProblemField>[] => {
+  const problems: StepProblem<AiTaskProblemField>[] = [];
+  if (isBlank(performer.agentId)) problems.push({ field: "performer", message: "Choose an agent for this task." });
+  const limit = performer.timeLimitMinutes;
+  if (!Number.isInteger(limit) || limit < MIN_AGENT_TIME_LIMIT_MINUTES || limit > MAX_AGENT_TIME_LIMIT_MINUTES) {
+    problems.push({ field: "performer", message: "The time limit must be between 1 minute and 7 days." });
+  }
+  // An agent is another team's system, so only what the author picked is sent.
+  if (aiTaskInputModeOf(config) === "all") {
+    problems.push({ field: "inputs", message: "Pick the inputs the agent receives." });
+  }
+  return problems;
+};
+
 // Problems an author must fix before an AI task can run, in the order the editor
 // shows them. Empty means runnable.
 export const validateAiTaskNodeConfig = (config: AiTaskNodeConfig): StepProblem<AiTaskProblemField>[] => {
-  const problems: StepProblem<AiTaskProblemField>[] = [];
+  const performer = aiTaskPerformerOf(config);
+  const problems = performer.kind === "agent" ? agentProblems(config, performer) : [];
   if (isBlank(config.instruction)) problems.push({ field: "instruction", message: "Add an instruction for the AI task." });
   if ((config.structuredFields ?? []).length === 0) {
     problems.push({ field: "outputs", message: "Add at least one output field." });
   }
   const threshold = aiTaskConfidenceThresholdOf(config);
-  if (threshold < 0 || threshold > 100) {
+  if (performer.kind === "wayfinder" && (threshold < 0 || threshold > 100)) {
     problems.push({ field: "threshold", message: "The confidence threshold must be between 0 and 100." });
   }
   if (!reviewerIsComplete(config)) {
-    problems.push({ field: "reviewer", message: "Choose who reviews low-confidence results." });
+    problems.push({ field: "reviewer", message: performer.kind === "agent" ? "Choose a reviewer." : "Choose who reviews low-confidence results." });
   }
   return problems;
 };

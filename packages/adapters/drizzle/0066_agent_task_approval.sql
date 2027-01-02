@@ -1,0 +1,3 @@
+ALTER TABLE "job_agent_tasks" ADD COLUMN "approved_by_user_id" uuid;--> statement-breakpoint
+ALTER TABLE "job_agent_tasks" ADD COLUMN "approved_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "job_agent_tasks" ADD CONSTRAINT "job_agent_tasks_approved_by_user_id_core_users_id_fk" FOREIGN KEY ("approved_by_user_id") REFERENCES "public"."core_users"("id") ON DELETE set null ON UPDATE no action;

@@ -12,8 +12,13 @@ describe("turnRefusalForNode", () => {
     expect(turnRefusalForNode({ type: "conversational" })).toBeNull();
   });
 
+  it.each(["ai_task", "email"])("refuses a chat turn on a step that runs by itself (%s)", async (type) => {
+    const refusal = turnRefusalForNode({ type });
+    expect(refusal?.status).toBe(409);
+    expect(await refusal?.text()).toMatch(/runs by itself/i);
+  });
+
   it("leaves other step types to their existing handling", () => {
-    expect(turnRefusalForNode({ type: "ai_task" })).toBeNull();
     expect(turnRefusalForNode({ type: "mcp" })).toBeNull();
   });
 });

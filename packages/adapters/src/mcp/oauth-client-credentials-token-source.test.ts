@@ -1,8 +1,8 @@
-import type { McpOAuthSettings } from "@wayfinder/domain";
+import type { OAuthClientSettings } from "@wayfinder/domain";
 import { describe, expect, it, vi } from "vitest";
 import { OAuthClientCredentialsTokenSource } from "./oauth-client-credentials-token-source";
 
-const settings: McpOAuthSettings = {
+const settings: OAuthClientSettings = {
   tokenUrl: "https://login.example.com/oauth2/token",
   clientId: "wayfinder service",
   scope: null,

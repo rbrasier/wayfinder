@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ok, type Approval, type FlowNode, type Session } from "@wayfinder/domain";
+import { ok, type AgentTask, type AgentTaskState, type Approval, type FlowNode, type Session } from "@wayfinder/domain";
 import { ListTriggerRuns } from "./list-trigger-runs";
 
 const node = (id: string, type: FlowNode["type"]): FlowNode =>
@@ -20,7 +20,7 @@ const run = (overrides: Partial<Session>): Session =>
     ...overrides,
   }) as Session;
 
-const build = (sessions: Session[], pendingReviewSessionIds: string[] = []) =>
+const build = (sessions: Session[], pendingReviewSessionIds: string[] = [], agentStates: Record<string, AgentTaskState> = {}) =>
   new ListTriggerRuns({
     runs: {
       listByTriggerSource: async () => ok(sessions),
@@ -33,6 +33,10 @@ const build = (sessions: Session[], pendingReviewSessionIds: string[] = []) =>
     approvals: {
       findPendingByNode: async (sessionId: string) =>
         ok(pendingReviewSessionIds.includes(sessionId) ? ({ id: "a" } as Approval) : null),
+    },
+    agentTasks: {
+      findLatest: async (sessionId: string) =>
+        ok(agentStates[sessionId] ? ({ state: agentStates[sessionId] } as AgentTask) : null),
     },
   });
 
@@ -59,5 +63,17 @@ describe("ListTriggerRuns", () => {
       ["busy", "running"],
     ]);
     expect(result.data?.[1]).toMatchObject({ error: "SMTP refused", currentStepName: "ai" });
+  });
+
+  it("shows a run whose agent needs somebody as waiting on a person, and one still working as running", async () => {
+    const useCase = build([run({ id: "asked" }), run({ id: "failed" }), run({ id: "working" })], [], {
+      asked: "needs_reply",
+      failed: "needs_result",
+      working: "working",
+    });
+
+    const result = await useCase.execute({ sourceId: "watch-1", limit: 50 });
+
+    expect(result.data?.map((item) => item.status)).toEqual(["waiting_on_person", "waiting_on_person", "running"]);
   });
 });

@@ -31,8 +31,8 @@ import {
   type NotificationPreferences,
   type ProviderName,
   type StorageConfig,
-  RETENTION_TARGET_KEYS,
-  type RetentionTargetKey,
+  RETENTION_WINDOW_KEYS,
+  type RetentionWindowKey,
 } from "@wayfinder/domain";
 import {
   EMBEDDINGS_DEFAULT_PROVIDER,
@@ -259,13 +259,13 @@ export const settingsRouter = router({
   setRetentionWindow: adminProcedure
     .input(
       z.object({
-        key: z.enum(RETENTION_TARGET_KEYS as unknown as [string, ...string[]]),
+        key: z.enum(RETENTION_WINDOW_KEYS as unknown as [string, ...string[]]),
         retentionDays: z.number().int().nonnegative(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const result = await ctx.container.useCases.setRetentionWindow.execute({
-        key: input.key as RetentionTargetKey,
+        key: input.key as RetentionWindowKey,
         retentionDays: input.retentionDays,
         isAdmin: ctx.isAdmin,
       });

@@ -13,12 +13,13 @@ import {
   type TrpcContext,
 } from "../trpc";
 import { toTrpcError } from "../trpc-errors";
+import { continueRunAtNode } from "@/lib/automation/unattended-runs";
+import { viewerIsAskedToAct } from "@/lib/session-access";
+import { COMPLETE_CONFIDENCE_THRESHOLD } from "@/lib/step-completion";
 import { orderStepIds } from "@/lib/step-order";
 import { buildCompletedStepData } from "@/lib/step-data";
 import { confirmStep } from "@/lib/chat/confirm-step";
 import { MAX_ESTIMATE_MINUTES } from "@wayfinder/application";
-
-const COMPLETE_CONFIDENCE_THRESHOLD = 90;
 
 // Maps each of the given user ids to their organisation id (or omits them when
 // unaffiliated), in a single batch lookup. Backs the `organisation` visibility
@@ -208,25 +209,6 @@ async function enrichSessions(
   );
 }
 
-// An approver who is not the session owner may still open the session read-only
-// to see what they are signing off on. Matches by user id and by email so an
-// approval assigned before the recipient had an account is honoured (ADR-018).
-async function viewerIsSessionApprover(
-  container: Container,
-  userId: string,
-  sessionId: string,
-): Promise<boolean> {
-  const approvalsResult = await container.repos.approvals.listBySession(sessionId);
-  if (approvalsResult.error) return false;
-  const userResult = await container.repos.users.findById(userId);
-  const email = userResult.error ? null : userResult.data?.email ?? null;
-  return approvalsResult.data.some(
-    (approval) =>
-      approval.approverUserId === userId ||
-      (email !== null && approval.approverEmail === email),
-  );
-}
-
 export const sessionRouter = router({
   list: authenticatedProcedure.query(async ({ ctx }) => {
     const result = await ctx.container.useCases.listSessions.execute(ctx.userId);
@@ -282,12 +264,12 @@ export const sessionRouter = router({
       // Authorise against participant rows, not knowledge of the URL (scaling
       // wall #11). Opening a Collaborate link with a valid invite enrols a
       // flow-visible visitor as a collaborator; the server-computed role decides
-      // read-only. The approver read grant (ADR-018) is only computed for
-      // non-owners so owners never pay the approvals lookup on a poll.
+      // read-only. The read grant to whoever has been asked to act is only
+      // computed for non-owners so owners never pay the lookups on a poll.
       const isOwnerOrAdmin = canOversee(ctx) || session.userId === ctx.userId;
       const isApprover = isOwnerOrAdmin
         ? false
-        : await viewerIsSessionApprover(ctx.container, ctx.userId, session.id);
+        : await viewerIsAskedToAct(ctx.container, ctx.userId, session.id);
       const accessResult = await ctx.container.useCases.resolveSessionAccess.execute({
         session,
         flow,
@@ -353,7 +335,7 @@ export const sessionRouter = router({
 
       const { session, messages, nodes, edges } = result.data;
       if (!canOversee(ctx) && session.userId !== ctx.userId) {
-        const isApprover = await viewerIsSessionApprover(ctx.container, ctx.userId, session.id);
+        const isApprover = await viewerIsAskedToAct(ctx.container, ctx.userId, session.id);
         if (!isApprover) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Access denied." });
         }
@@ -401,6 +383,8 @@ export const sessionRouter = router({
         userId: ctx.userId,
       });
       if (result.error) throw toTrpcError(result.error);
+      // A flow can open on a step that runs by itself, which no message starts.
+      await continueRunAtNode(ctx.container, result.data.id, result.data.currentNodeId);
       return result.data;
     }),
 

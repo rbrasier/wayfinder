@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  credentialChangeFrom,
   EMPTY_OAUTH_FIELDS,
   CLASSIFICATION_OPTIONS,
   classificationBadge,
@@ -23,10 +24,10 @@ describe("classification copy", () => {
     for (const option of CLASSIFICATION_OPTIONS) expect(option.description.length).toBeGreaterThan(20);
   });
 
-  it("says which classifications flows can use", () => {
-    expect(classificationBadge("internal")).toEqual({ label: "Internal", usableInFlows: true });
-    expect(classificationBadge("public-read")).toEqual({ label: "Public data", usableInFlows: true });
-    expect(classificationBadge("external-write")).toEqual({ label: "Sends records out", usableInFlows: false });
+  it("marks which classifications send records out", () => {
+    expect(classificationBadge("internal")).toEqual({ label: "Internal", sendsRecordsOut: false });
+    expect(classificationBadge("public-read")).toEqual({ label: "Public data", sendsRecordsOut: false });
+    expect(classificationBadge("external-write")).toEqual({ label: "External", sendsRecordsOut: true });
   });
 });
 
@@ -193,5 +194,22 @@ describe("tool settings form", () => {
 
   it("reports a page limit that is not a whole number", () => {
     expect(toolSettingsFromForm({ ...toolSettingsToForm(settings), maxPages: "lots" }).error).toContain("page limit");
+  });
+});
+
+describe("credentialChangeFrom", () => {
+  const values = { token: " secret ", oauth: EMPTY_OAUTH_FIELDS };
+
+  it("sends new headers, and leaves blank ones as they are saved", () => {
+    expect(credentialChangeFrom("bearer", values, "X-Key: 1", "none")).toEqual({
+      change: { bearerToken: "secret", customHeaders: { "X-Key": "1" } },
+      problem: null,
+    });
+    expect(credentialChangeFrom("bearer", values, " ", "none").change).toEqual({ bearerToken: "secret" });
+  });
+
+  it("names the first thing to fix", () => {
+    expect(credentialChangeFrom("bearer", values, "nonsense", "none").problem).toMatch(/nonsense/);
+    expect(credentialChangeFrom("bearer", { ...values, token: "" }, "", "none").problem).toMatch(/token/);
   });
 });

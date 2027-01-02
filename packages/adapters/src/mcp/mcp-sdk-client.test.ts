@@ -3,7 +3,7 @@ import { context, propagation, trace } from "@opentelemetry/api";
 import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { domainError, err, ok } from "@wayfinder/domain";
-import type { IMcpServerSecretStore, McpServer, McpServerSecrets, McpToolSettings } from "@wayfinder/domain";
+import type { IMcpServerSecretStore, McpServer, ConnectionSecrets, McpToolSettings } from "@wayfinder/domain";
 import { McpSdkClient } from "./mcp-sdk-client";
 import { startMcpFixture, type FixtureMode, type McpFixture } from "./mcp-fixture-server.test-support";
 
@@ -25,7 +25,7 @@ const serverFor = (fixture: McpFixture, mode: FixtureMode, overrides: Partial<Mc
   ...overrides,
 });
 
-const secretsOf = (secrets: McpServerSecrets): IMcpServerSecretStore => ({
+const secretsOf = (secrets: ConnectionSecrets): IMcpServerSecretStore => ({
   get: async () => ok(secrets),
   set: async () => ok(undefined),
 });

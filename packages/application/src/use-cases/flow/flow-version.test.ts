@@ -19,6 +19,7 @@ import type {
   NewFlowEdge,
   NewFlowNode,
   RestoreVersion,
+  RemoteAgent,
   Result,
   UpsertDraftVersion,
 } from "@wayfinder/domain";
@@ -286,6 +287,8 @@ describe("PublishFlowVersion", () => {
   let audit: FakeAuditLogger;
   let mcpServers: FakeMcpServerRepository;
   let useCase: PublishFlowVersion;
+  let agentStatus: RemoteAgent["status"];
+  let agentsSwitchedOn: boolean;
 
   beforeEach(() => {
     flows = new FakeFlowRepository();
@@ -298,6 +301,7 @@ describe("PublishFlowVersion", () => {
     nodes.nodes.set("node-1", makeNode());
     nodes.nodes.set("node-2", makeNode({ id: "node-2" }));
     edges.edges.set("edge-1", makeEdge());
+    agentsSwitchedOn = true;
     useCase = new PublishFlowVersion(
       flows,
       nodes,
@@ -305,7 +309,57 @@ describe("PublishFlowVersion", () => {
       versions,
       audit,
       mcpServers as unknown as IMcpServerRepository,
+      {
+        agents: {
+          findById: async (id) =>
+            ok(id === "agent-1" ? ({ label: "Fraud check", status: agentStatus } as RemoteAgent) : null),
+        },
+        isAgentUseEnabled: async () => ok(agentsSwitchedOn),
+      },
     );
+  });
+
+  it.each([
+    ["active", "agent-1", null],
+    ["disabled", "agent-1", 'The agent "Fraud check" is disabled.'],
+    ["active", "agent-gone", "no longer registered"],
+  ] as const)("checks that a task's agent can be called (%s, %s)", async (status, agentId, reason) => {
+    agentStatus = status;
+    nodes.nodes.set(
+      "node-3",
+      makeNode({
+        id: "node-3",
+        type: "ai_task",
+        name: "Score fraud risk",
+        config: { performer: { kind: "agent", agentId, timeLimitMinutes: 60 } },
+      }),
+    );
+
+    const result = await useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+    if (!reason) return expect(result.error).toBeUndefined();
+    expect(result.error?.message).toContain("Score fraud risk");
+    expect(result.error?.message).toContain(reason);
+    expect(versions.versions).toHaveLength(0);
+  });
+
+  it("refuses to publish a flow that uses an agent while agents are switched off, and no other flow", async () => {
+    agentsSwitchedOn = false;
+    agentStatus = "active";
+    const publish = () => useCase.execute({ flowId: "flow-1", publishedByUserId: "user-1" });
+
+    expect((await publish()).error).toBeUndefined();
+
+    nodes.nodes.set(
+      "node-3",
+      makeNode({
+        id: "node-3",
+        type: "ai_task",
+        name: "Score fraud risk",
+        config: { performer: { kind: "agent", agentId: "agent-1", timeLimitMinutes: 60 } },
+      }),
+    );
+    expect((await publish()).error?.message).toContain("switched off");
   });
 
   it("refuses to publish a step that reshapes a verbatim-only connection's results", async () => {

@@ -134,6 +134,12 @@ describe("admin area permissions (ADR-066)", () => {
     expect(keys).toContain("admin:oversight");
   });
 
+  it("says that technical administration covers the agent register", () => {
+    const technical = PERMISSIONS.find((permission) => permission.key === "admin:technical");
+
+    expect(technical?.description).toContain("MCP Servers, Agents");
+  });
+
   it("lists the admin area keys in ADMIN_AREA_PERMISSIONS", () => {
     expect([...ADMIN_AREA_PERMISSIONS].sort()).toEqual(
       ["admin:oversight", "admin:technical", "admin:users"].sort(),

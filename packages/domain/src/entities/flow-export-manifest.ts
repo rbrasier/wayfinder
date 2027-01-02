@@ -19,7 +19,7 @@ const MANIFEST_FIELDS = [
 ] as const;
 
 const ASSET_KINDS = new Set(["template", "context_doc"]);
-const DEPENDENCY_KINDS = new Set(["skill", "mcp_tool"]);
+const DEPENDENCY_KINDS = new Set(["skill", "mcp_tool", "agent"]);
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 const invalid = (message: string): Result<never> =>
@@ -72,7 +72,7 @@ const validateDependency = (value: unknown, index: number): Result<FlowExportDep
   if (!isRecord(value)) return invalid(`Manifest field "${at}" must be an object.`);
 
   if (typeof value.kind !== "string" || !DEPENDENCY_KINDS.has(value.kind)) {
-    return invalid(`Manifest field "${at}.kind" must be one of: skill, mcp_tool.`);
+    return invalid(`Manifest field "${at}.kind" must be one of: skill, mcp_tool, agent.`);
   }
 
   for (const field of ["sourceId", "name"] as const) {
@@ -182,9 +182,11 @@ export interface ManifestMigration {
   apply: (manifest: FlowExportManifest) => FlowExportManifest;
 }
 
-// Empty until format 2 exists. The first real migration adds an entry here and a
-// case to the test alongside it; the walk itself is already covered.
-export const MANIFEST_MIGRATIONS: ManifestMigration[] = [];
+// Format 2 only added a dependency kind, so a format 1 manifest is already valid
+// as one.
+export const MANIFEST_MIGRATIONS: ManifestMigration[] = [
+  { fromVersion: 1, apply: (manifest) => ({ ...manifest, formatVersion: 2 }) },
+];
 
 // Brings an older manifest up to the current format, one step at a time. Newer
 // archives never reach this — `validateManifest` has already refused them.

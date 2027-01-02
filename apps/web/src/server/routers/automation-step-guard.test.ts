@@ -1,3 +1,4 @@
+import { ok, type RemoteAgent } from "@wayfinder/domain";
 import { describe, expect, it } from "vitest";
 import { automationStepRejection, type AutomationStepGuardDependencies } from "./automation-step-guard";
 
@@ -7,6 +8,7 @@ const dependencies = (
 ): AutomationStepGuardDependencies => ({
   isFeatureEnabledForUser: async (_userId, key) => ({ data: enabledFlags.includes(key) }),
   getAutomationConfig: async () => ({ watchAllowedHosts: [], emailAllowedDomains }),
+  findAgent: async (id) => ok(id === "agent-1" ? ({ id, status: "disabled" } as RemoteAgent) : null),
 });
 
 const emailConfig = (email: string) => ({
@@ -27,6 +29,28 @@ describe("automationStepRejection", () => {
     const rejection = await automationStepRejection(dependencies([]), "user-1", false, "ai_task", {});
 
     expect(rejection).toEqual({ code: "FORBIDDEN", message: "AI task steps are not available to you." });
+  });
+
+  it("refuses an AI task naming an agent nobody registered, but not one that is only disabled", async () => {
+    const save = (agentId: string | null) =>
+      automationStepRejection(dependencies(["ai_task_node", "a2a_agents"]), "user-1", false, "ai_task", {
+        performer: { kind: "agent", agentId, timeLimitMinutes: 60 },
+      });
+
+    expect(await save("agent-gone")).toMatchObject({ code: "BAD_REQUEST" });
+    expect(await save("agent-1")).toBeNull();
+    expect(await save(null)).toBeNull();
+  });
+
+  it("refuses an AI task given to an agent when agents are off for the author, but not one for Wayfinder's AI", async () => {
+    const save = (performer: Record<string, unknown>) =>
+      automationStepRejection(dependencies(["ai_task_node"]), "user-1", false, "ai_task", { performer });
+
+    expect(await save({ kind: "agent", agentId: "agent-1", timeLimitMinutes: 60 })).toEqual({
+      code: "FORBIDDEN",
+      message: "Agents are not available to you. Choose Wayfinder's AI for this task.",
+    });
+    expect(await save({ kind: "wayfinder" })).toBeNull();
   });
 
   it("refuses an Email step that sends outside the allowed domains", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AiTurnPayload, Flow, FlowNode, SessionMessage, SessionUpload } from "@wayfinder/domain";
+import type { AiTurnPayload, Flow, FlowNode, ScoredTurnPayload, SessionMessage, SessionUpload } from "@wayfinder/domain";
 import {
   appendShortcomingsToContext,
   applyAdvanceSideEffects,
@@ -1222,7 +1222,7 @@ describe("streamGapFollowup", () => {
 });
 
 describe("persistHeldReply", () => {
-  const heldPayload: AiTurnPayload = {
+  const heldPayload: ScoredTurnPayload = {
     response: "All set — ready to submit.",
     rationale: "r",
     stepCompleteConfidence: 94.4,
