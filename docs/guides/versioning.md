@@ -86,8 +86,8 @@ record, not a naming convention to extend:
 |---|---|---|
 | alpha-1 | `v0.1` → `v1.59.2` | Started pre-`1.0`, then moved to the `1.x` line mid-flight. Retired |
 | alpha-2 | `v2.0.2` → `v2.19.1`, then `v0.19.1` → `v0.28.50` | The `2.x` line, renumbered to `0.19.1` at the cutover; later fixes on this branch were `0.19.x`–`0.28.x`. Retired when alpha-3 was cut; archived as `archive/alpha-2` |
-| alpha-3 | `v0.29.0` → `v0.41.0` at the cut | Developed on `main`, cut to `release/alpha-3` at `0.41.0`; fixes on it are `0.41.x` |
-| alpha-4 onwards | `v0.42.0` → | Continuous `0.MINOR.PATCH`; MINOR continues alpha-3's count |
+| alpha-3 | `v0.29.0` → `v0.41.0` at the cut | Developed on `main`, cut to `release/alpha-3` at `0.41.0`; fixes on it are `0.41.x`, and `0.42.0` adds A2A agents behind a flag that is off by default |
+| alpha-4 onwards | `v0.43.0` → | Continuous `0.MINOR.PATCH`; MINOR continues alpha-3's count |
 
 Nothing was ever tagged or published under the old numbers, so no external
 reference breaks. Cross-references inside historical docs may point at paths

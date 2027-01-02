@@ -4,8 +4,9 @@
   change: external agents and external MCP servers are allowed, and the class is
   kept as a recorded marker
 - **Target version**: **0.42.0** (MINOR: new feature and schema change)
-- **Base branch**: `main`. Implemented docs go to
-  `docs/development/implemented/alpha-4/v0.42.0/`.
+- **Base branch**: built on `main`, then retargeted to `release/alpha-3` at the
+  requester's instruction. Implemented docs go to
+  `docs/development/implemented/alpha-3/v0.42.0/`.
 - **PRD**: `docs/development/prd/a2a-agent-tasks.prd.md`
 - **ADR**: `docs/development/adr/071-a2a-agents-perform-ai-tasks.adr.md`
 - **Issue**: rbrasier/wayfinder#450 (originator: johntooth)
