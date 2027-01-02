@@ -27,6 +27,19 @@ against an already-current database.
 > Skip it and uploaded and generated documents will appear to be missing until
 > you do; nothing is deleted.
 
+> **Upgrading to 0.42.0 or later?** Nothing in your configuration has to change: the
+> same compose file, `.env`, commands and volumes work, and going back to 0.41 is a
+> change of tag. Two things to know:
+>
+> - `web` now runs its backend as a second process, and uses about 150 MB more memory
+>   (we measured 621 MB against 472 MB). If its container has a tight limit, raise it
+>   first.
+> - You can now run the user-facing part without any credentials — see
+>   [split-deployment.md](split-deployment.md). This is optional.
+>
+> **AWS Lambda installs do change**: see
+> [setup-aws-lambda.md](setup-aws-lambda.md#upgrading-to-0420).
+
 ---
 
 ## How migrations are applied

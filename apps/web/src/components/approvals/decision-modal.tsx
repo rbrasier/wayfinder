@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Mail } from "lucide-react";
 import type { inferRouterOutputs } from "@trpc/server";
-import type { AppRouter } from "@/server/router";
+import type { AppRouter } from "@wayfinder/api/trpc/router";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {

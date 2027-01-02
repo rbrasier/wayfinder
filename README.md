@@ -156,8 +156,8 @@ Wayfinder follows **hexagonal architecture** (ports and adapters):
 packages/domain        — pure TypeScript entities + port interfaces. No dependencies.
 packages/application   — use cases. Imports domain only.
 packages/adapters      — Drizzle, S3 storage (via the `minio` client), LangGraph, Vercel AI SDK, Better Auth.
-apps/web               — Next.js app. Imports application + adapters.
-apps/api               — Express health/webhook API. Imports application + adapters.
+apps/api               — the backend: tRPC, HTTP routes, workers. Imports application + adapters.
+apps/web               — the Next.js UI. Reaches the backend over HTTP; imports no adapters.
 ```
 
 Architecture rules are enforced by `validate.sh` and ESLint.

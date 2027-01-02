@@ -1,5 +1,8 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { PassThrough } from "node:stream";
+import { text as readText } from "node:stream/consumers";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
+import { createUiCallerSigner } from "../../../packages/shared/src/ui-caller-token.js";
 
 // These tests run the handlers against a real Postgres. That is the point: the
 // unit tests fake the container, and what actually breaks a Lambda deployment is
@@ -16,9 +19,13 @@ process.env.SETTINGS_ENCRYPTION_KEY ??= "0".repeat(64);
 // Retention is opt-in; the tick handler has nothing to drive without it.
 process.env.RETENTION_ENABLED = "true";
 process.env.EXTRACTION_WORKER_ENABLED = "true";
-// No scheduler worker is wanted here: the scheduled tick is driven by
-// EventBridge against the web app's endpoint, not by a function.
+// No scheduler worker is wanted here: a function of its own runs each tick.
 process.env.SCHEDULER_ENABLED = "false";
+
+process.env.BETTER_AUTH_SECRET ??= "integration-test-secret-of-32-characters";
+process.env.BETTER_AUTH_URL ??= "https://wayfinder.example.com";
+process.env.SCHEDULER_TICK_SECRET = "integration-test-tick";
+process.env.UI_BACKEND_SECRET = "integration-test-ui-backend-secret-64";
 
 const sql = postgres(databaseUrl, { max: 2 });
 
@@ -98,6 +105,59 @@ describe("tick handlers", () => {
     const [row] = await jobRow("extraction_worker");
 
     expect(row?.last_run_at).toBeInstanceOf(Date);
+  });
+});
+
+describe("scheduler tick handler", () => {
+  it("runs a tick in the function itself", async () => {
+    const { handler } = await import("./tick-scheduler.js");
+
+    await expect(handler()).resolves.toEqual({ ticked: true });
+  });
+});
+
+describe("backend handler", () => {
+  const call = async (path: string, headers: Record<string, string>) => {
+    const { handler } = await import("./backend.js");
+    const body = new PassThrough();
+    await handler(
+      {
+        rawPath: path,
+        rawQueryString: "",
+        headers,
+        requestContext: { http: { method: "GET" } },
+        isBase64Encoded: false,
+      } as never,
+      body as never,
+      {} as never,
+    );
+    const { statusCode } = opened.at(-1) as { statusCode: number };
+    return { statusCode, text: await readText(body) };
+  };
+
+  const opened: unknown[] = [];
+
+  beforeAll(() => {
+    vi.stubGlobal("awslambda", {
+      streamifyResponse: (handler: unknown) => handler,
+      HttpResponseStream: {
+        from: (stream: unknown, head: unknown) => {
+          opened.push(head);
+          return stream;
+        },
+      },
+    });
+  });
+
+  it("answers the UI function and refuses everyone else", async () => {
+    const path = "/api/trpc/settings.getBranding";
+    const signature = await createUiCallerSigner(process.env.UI_BACKEND_SECRET ?? "")("GET", path);
+
+    const signed = await call(path, signature);
+
+    expect(signed.statusCode).toBe(200);
+    expect(signed.text).toContain('"displayName":"Wayfinder"');
+    expect((await call(path, {})).statusCode).toBe(401);
   });
 });
 

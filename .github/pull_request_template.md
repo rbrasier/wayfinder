@@ -83,6 +83,8 @@
 - **Version:** <!-- MINOR or PATCH, and the resulting version -->
 - **Files created / modified:** <!-- grouped by domain / application / adapters / apps -->
 - **Migrations:** <!-- generated migration filename and its `-- data-impact:` line, or "none" -->
+- **UI/backend contract:** <!-- "unchanged", or the new API_CONTRACT number and why. Did any value change
+                 its meaning without changing its type? Nothing detects that: raise the number -->
 - **Tests:** <!-- test files added, and either the e2e spec extended with its
                  e2e-test-policy.md group, or "no e2e — covered at <layer>" -->
 - **Known limitations:** <!-- or "none" -->

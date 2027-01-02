@@ -100,6 +100,13 @@ email step.
 
 ---
 
+## Running the UI apart from the backend
+
+Optional: to keep credentials off the service that faces the internet, set `web` to
+the `-ui` image with only `BACKEND_URL` and `UI_BACKEND_SECRET`, move everything else
+to `api`, give `web` the only public domain, and move the pre-deploy command to `api`.
+See [split-deployment.md](split-deployment.md).
+
 ## Upgrading
 
 Railway redeploys on push. The `migrate` pre-deploy command from step 4 applies

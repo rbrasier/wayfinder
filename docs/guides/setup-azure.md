@@ -43,6 +43,10 @@ heartbeat POSTs the web app's internal tick endpoint at `WEB_BASE_URL`, which is
 why `api` can sit on internal ingress. The one route an outside caller hits is
 the n8n callback webhook (`/v1/webhooks`), if you use it.
 
+**Keeping credentials off the user-facing service.** `web` holds the database, storage
+and provider credentials. If your policy forbids that, run it as two services instead —
+see [split-deployment.md](split-deployment.md).
+
 ---
 
 ## 2. Get the container image
@@ -212,7 +216,7 @@ az containerapp create \
   --name wayfinder-web --resource-group "$RG" --environment wayfinder-env \
   --image "$ACR.azurecr.io/wayfinder:$(cat VERSION)" \
   --target-port 3000 --ingress external --min-replicas 1 --max-replicas 3 \
-  --command pnpm --args "--filter,@wayfinder/web,start"
+  --command /app/docker-entrypoint.sh --args web
 ```
 
 **Set `--min-replicas 1` on `api`, not 0.** Container Apps scales to zero on idle
@@ -231,7 +235,7 @@ az containerapp job create \
   --name wayfinder-migrate --resource-group "$RG" --environment wayfinder-env \
   --trigger-type Manual --replica-timeout 600 \
   --image ghcr.io/rbrasier/wayfinder:0.41.10 \
-  --command migrate
+  --command /app/docker-entrypoint.sh --args migrate
 ```
 
 It is safe to re-run — an already-current database is a no-op — and safe to run

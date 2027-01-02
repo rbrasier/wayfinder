@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Paperclip, PencilLine } from "lucide-react";
 import type { inferRouterOutputs } from "@trpc/server";
-import type { AppRouter } from "@/server/router";
+import type { AppRouter } from "@wayfinder/api/trpc/router";
 import { Button } from "@/components/ui/button";
 import { approverStageLabel } from "@/components/chat/approver-label";
 import { DocumentCard } from "@/components/chat/document-card";

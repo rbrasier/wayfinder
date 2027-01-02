@@ -7,6 +7,7 @@ const secrets: Record<string, string> = {
   "arn:db": JSON.stringify({ username: "way@finder", password: "p/a:s#s%?@" }),
   "arn:listen": "postgresql://direct/wayfinder",
   "arn:tick": "tick-secret",
+  "arn:link": "ui-backend-secret",
 };
 
 const readSecret = async (arn: string): Promise<string> => {
@@ -21,6 +22,7 @@ describe("applySecrets", () => {
       APPLICATION_SECRET_ARN: "arn:app",
       DATABASE_LISTEN_URL_SECRET_ARN: "arn:listen",
       SCHEDULER_TICK_SECRET_ARN: "arn:tick",
+      UI_BACKEND_SECRET_ARN: "arn:link",
     };
 
     await applySecrets(environment, readSecret);
@@ -31,6 +33,7 @@ describe("applySecrets", () => {
       OPENAI_API_KEY: "sk",
       DATABASE_LISTEN_URL: "postgresql://direct/wayfinder",
       SCHEDULER_TICK_SECRET: "tick-secret",
+      UI_BACKEND_SECRET: "ui-backend-secret",
     });
   });
 

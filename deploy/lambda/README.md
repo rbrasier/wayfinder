@@ -31,26 +31,29 @@ Two consequences follow, and both are obligations rather than conveniences:
 ```
 handlers/
   container.ts          one api container per execution environment
-  api.ts                buildApp(container) behind serverless-express
+  backend.ts            the application, answering the UI function as a stream
+  stream-through-server.ts  passes an answer on as it is written
+  api.ts                buildApp(container) behind serverless-express, for webhooks
   tick.ts               shared tick logic — registers the job, then ticks
   tick-extraction.ts    ExtractionWorker.tick()
+  tick-scheduler.ts     one scheduler tick, run in the function itself
   tick-retention.ts     RetentionWorker.tick()
   migrate.ts            the ADR-047 migrate command, one-shot
-  web.ts                the web function's entry: secrets first, then OpenNext
+  web.ts                the UI function's entry: signing key first, then OpenNext
   secrets.ts            reads the function's secrets into its environment
   pdf-support.ts        lets pdf.js load without its native library
 infra/
   app.ts                    CDK app; every input names existing infrastructure
   wayfinder-lambda-stack.ts functions, schedules, RDS Proxy, CloudFront
   build-web-entry.ts        puts handlers/web.ts beside OpenNext's output
-open-next.config.ts         makes the web function stream, and gives it the PDF library
+open-next.config.ts         makes the UI function stream its answers
 ```
 
 Handlers import the repo's own code through relative paths, deliberately: `tsc`
 then resolves exactly what the bundler will, so `npm run typecheck` is a real
 drift check rather than a formality.
 
-**`web.ts` is only a first step.** It reads the function's secrets and then loads
+**`web.ts` is only a first step.** It reads the UI's signing key and then loads
 OpenNext's server, which reads the environment as it loads. OpenNext builds the
 Next.js app from a stock `next build` and emits its own server bundle, which the
 stack consumes from
@@ -82,7 +85,7 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5432/wayfinder_lambda \
   npm run test:integration
 ```
 
-They also run the real web bundle, so run `npm run build:web` first. They do not
+They also run the real UI bundle, so run `npm run build:web` first. They do not
 skip themselves when the database or the bundle is missing — they fail, which is
 the point. There is no separate migration step: the migrate handler *is* the
 schema setup, so the deployment's own migration path is what prepares the
@@ -94,15 +97,17 @@ database.
 
 - The handlers compile against the current `container.ts` — the drift check.
 - The stack synthesises, and its shape is asserted: response streaming on the
-  web Function URL, the RDS Proxy, hosted embeddings pinned on every function,
-  `MINIO_PATH_STYLE=false`, the schedule expressions, the scheduler's API
-  destination, and the CloudFront behaviours.
+  UI and backend Function URLs, the RDS Proxy, hosted embeddings pinned on every
+  function, `MINIO_PATH_STYLE=false`, the schedule expressions, and the CloudFront
+  behaviours.
 - **Every handler bundles, and every bundle loads** in a new process outside the
   repository. A bundle can build without an error and still fail on its first line.
 - **The deployed files run.** Each packaged function is invoked with its secrets
-  served by a stand-in for Secrets Manager: migrations apply, the ticks run, the web
-  function serves a page, and a PDF's text is read.
-- Each function is given, and may read, exactly the secrets it needs.
+  served by a stand-in for Secrets Manager: migrations apply, the ticks run, the
+  backend answers a signed request and refuses an unsigned one, the UI function serves
+  a page from a real backend, and a PDF's text is read.
+- Each function is given, and may read, exactly the secrets it needs. For the UI
+  function that is its signing key and nothing else.
 - The handlers run against a real Postgres: the migrate handler applies the full
   schema and is idempotent, both tick handlers register their job and record a
   run in `job_registry`, and the api handler answers a Function URL request

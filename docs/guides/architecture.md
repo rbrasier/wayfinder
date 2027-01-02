@@ -61,10 +61,34 @@ routes translate `DomainError.code` into the right HTTP status.
    Add a co-located `*.test.ts` that uses an in-memory fake of each port.
 3. **Adapters**: if you need a new external dependency, implement the port
    in `packages/adapters/src/`. Convert SDK errors into `DomainError`s.
-4. **Apps**: wire the use case in `apps/web/src/lib/container.ts` (and / or
+4. **Apps**: wire the use case in `apps/api/src/lib/container.ts` (and / or
    `apps/api/src/container.ts`). Expose it via tRPC or an Express route.
 5. **Shared**: add Zod input/output schemas to `packages/shared/src/schemas/`
    so the boundary is typed end-to-end.
+
+## Two apps, one connection between them
+
+`apps/api` is the backend: the wiring, the tRPC routers and every `/api` route.
+`apps/web` is the UI and has no wiring. Its pages and its browser code get everything
+from the backend over HTTP, whether that is a second process in the same container (the
+default) or another machine (ADR-071).
+
+```
+browser ──▶ apps/web ──signed HTTP──▶ apps/api ──▶ database, storage, AI
+            pages, forwarder          routers, routes, workers
+```
+
+- **Server components** call `getServerTRPC()` or `serverBackend()`, which sign the
+  request and pass on the visitor's session.
+- **The browser** calls `/api/...`, which one streaming forwarder passes on. A new
+  route goes in `apps/api/src/http/routes/`; there is nothing to add in `apps/web`.
+- **What `apps/web` may import** is enforced by its ESLint configuration: the router's
+  *types* from `@wayfinder/api`, and only the telemetry part of the adapters.
+- **When you change what the two say to each other**, run `pnpm contract:update` and
+  commit the result (ADR-072). The build fails until you do. If you change what a value
+  *means* without changing its type, nothing can notice: raise `API_CONTRACT` yourself.
+
+`pnpm dev` starts both.
 
 ## Why we ban LangGraph from `domain`
 
@@ -77,8 +101,8 @@ LangGraph behind that port means we can swap to a different orchestrator
 
 ```
                           ┌────────────────────────┐
-                          │  apps/web  apps/api    │
-                          │   (wire adapters)      │
+                          │       apps/api         │
+                          │   (wires adapters)     │
                           └──────┬─────────────────┘
                                  │ depends on
                                  ▼

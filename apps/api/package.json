@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "imports": {
+    "#api/*": "./src/*.ts"
+  },
   "scripts": {
     "build": "node esbuild.config.mjs",
     "dev": "DOTENV_CONFIG_PATH=../../.env tsx watch src/index.ts",
@@ -13,20 +19,27 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src",
     "test": "vitest run --passWithNoTests",
+    "contract:check": "tsx src/contract/cli.ts check",
+    "contract:update": "tsx src/contract/cli.ts update",
     "migrate:dev": "DOTENV_CONFIG_PATH=../../.env tsx src/cli/migrate.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.2.0",
+    "@trpc/server": "^11.0.0-rc.500",
     "@wayfinder/adapters": "workspace:*",
     "@wayfinder/application": "workspace:*",
     "@wayfinder/domain": "workspace:*",
     "@wayfinder/shared": "workspace:*",
+    "ai": "^5.0.279",
+    "better-auth": "~1.7.16",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.45.2",
     "express": "^4.21.0",
+    "jose": "^6.2.3",
     "pdf-parse": "^2.4.5",
     "postgres": "^3.4.0",
+    "superjson": "^2.2.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

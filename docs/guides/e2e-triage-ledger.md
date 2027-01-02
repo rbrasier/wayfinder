@@ -117,7 +117,7 @@ has been closed.** Details:
 | `fix-chained-gate-shows-unsent` | application + component | approvals `decide-approval` / `list-approvals-with-context`; `sent-approval-actions` component |
 | `fix-extraction-flows-flag`, `fix-seed-mcp-skills-flags` | application + UI | `get-feature-flag.test.ts`, `seeded-feature-flags.test.ts` (nav rendering is presentation) |
 | `admin-flow-editing`, `enhance-node-controls-advanced-section`, `enhance-repeating-group-editing`, `enhance-admin-orgs-ui-cleanup`, `enhance-skill-picker-and-flow-settings`, `enhance-workflow-canvas-onboarding` | component / presentation | Layout, collapse/expand, table rendering, nav grouping and canvas guidance are UI presentation — component-test territory, low correctness risk; the logic they touch (flow build, config round-trip, org create) is in the flow/org use-case tests |
-| **`phase-scheduler-resume`** | **route handler** | **GAP — now closed.** The tick endpoint's shared-secret guard (401 wrong/missing secret, 503 unconfigured) had no test; added `apps/web/src/app/api/internal/scheduler/tick/route.test.ts` |
+| **`phase-scheduler-resume`** | **route handler** | **GAP — now closed.** The tick endpoint's shared-secret guard (401 wrong/missing secret, 503 unconfigured) had no test; added `apps/api/src/http/routes/internal/scheduler/tick/route.test.ts` |
 | `phase-container-distribution` | build stamp | Minor: "the version is never `unknown`" is a `process.env.NEXT_PUBLIC_APP_VERSION ?? "unknown"` one-liner in `about-modal.tsx` — a build-stamp/smoke concern with no unit logic. Belongs in the smoke spec if anywhere; not worth a unit test |
 
 The recovered specs stay in git history if any of the presentation-level losses

@@ -1,5 +1,5 @@
 import { domainError, err, findRecordCollections, ok } from "@wayfinder/domain";
-import type { LookupSourceConfig, RecordCollection, Result } from "@wayfinder/domain";
+import type { ApiPagingStyle, LookupSourceConfig, RecordCollection, Result } from "@wayfinder/domain";
 import { guardOutboundUrl, type OutboundUrlGuardOptions } from "./outbound-url-guard";
 import type { FetchRecordsInput, ValueSetKindAdapter } from "./value-set-kind-adapter";
 
@@ -17,10 +17,6 @@ export const API_DEFAULT_PAGE_LIMIT = 500;
 export const API_MAX_PAGES = 20;
 export const API_DEFAULT_MAX_RECORDS = 5_000;
 export const API_DEFAULT_PAGE_SIZE = 200;
-
-// How the source expects to be asked for the next page. `offset` counts records,
-// `page` counts pages, `cursor` echoes a token the previous response carried.
-export type ApiPagingStyle = "offset" | "page" | "cursor";
 
 export interface ApiPagingConfig {
   style: ApiPagingStyle;

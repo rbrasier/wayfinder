@@ -108,7 +108,8 @@ framework it's talking to.
 packages/domain        entities + port interfaces. Zero external imports, relative imports only.
 packages/application   use cases. Imports @wayfinder/domain and @wayfinder/shared only — no frameworks, no ORMs, no AI SDKs.
 packages/adapters       implements domain ports — Drizzle, Vercel AI SDK, LangGraph.js, Langfuse, Better Auth.
-apps/web / apps/api    imports @wayfinder/application and @wayfinder/adapters only. Wiring lives in lib/container.ts.
+apps/api               the backend. Imports @wayfinder/application and @wayfinder/adapters only. Wiring lives in lib/container.ts.
+apps/web               the UI. Reaches the backend over HTTP. No adapters, except their telemetry entry point.
 ```
 
 This is enforced by ESLint and `validate.sh`, not just convention — a PR
@@ -133,7 +134,7 @@ that violates it won't pass checks. The rules that matter most day to day:
 
 1. Write `my-executor.test.ts` before `my-executor.ts`
 2. Export it from `packages/adapters/src/node-executors/index.ts`
-3. Wire it into `apps/web/src/lib/container.ts`
+3. Wire it into `apps/api/src/lib/container.ts`
 
 **Adding a domain port**
 

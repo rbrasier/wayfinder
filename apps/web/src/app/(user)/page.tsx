@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { resolveServerPrincipal } from "@/lib/server-principal";
+import { resolveServerViewer } from "@/lib/server-viewer";
 
 export default async function HomePage() {
-  const { principal } = await resolveServerPrincipal();
+  const { viewer } = await resolveServerViewer();
 
-  if (!principal) {
+  if (!viewer) {
     redirect("/login");
   }
 

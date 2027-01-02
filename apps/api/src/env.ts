@@ -1,3 +1,4 @@
+import { UI_BACKEND_SECRET_MIN_LENGTH } from "@wayfinder/shared";
 import { z } from "zod";
 
 // A 32-byte key as 64 hex chars or a base64-encoded 32-byte value. Required so a
@@ -20,6 +21,10 @@ const settingsEncryptionKeySchema = z
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   API_PORT: z.coerce.number().int().default(3001),
+  // Set in a split deployment, to the same value as on the UI: this process then also
+  // serves the application, to callers that sign their requests with it. Unset, it
+  // serves only health and webhooks. Generate with `openssl rand -hex 32`.
+  UI_BACKEND_SECRET: z.string().min(UI_BACKEND_SECRET_MIN_LENGTH).optional(),
   DATABASE_URL: z.string().url(),
   // Per-instance Postgres connection pool size for the scheduler/webhook service.
   // Keep this within the same `pool × instances < max_connections` budget as the
@@ -68,9 +73,9 @@ const envSchema = z.object({
   // batch via FOR UPDATE SKIP LOCKED (ADR-019), so N workers drain a backlog N×
   // faster with no schema change. Keep at 1 unless a backlog is observed.
   SCHEDULER_WORKER_COUNT: z.coerce.number().int().positive().default(1),
-  // Full URL of the web app's internal scheduler tick endpoint. Defaults to the
-  // web app's own endpoint (see loadEnv), so a normal install only has to set
-  // the shared secret below — which is the one thing that cannot be derived.
+  // Full URL of the internal scheduler tick endpoint. Defaults to wherever the
+  // application is served (see loadEnv), so a normal install only has to set the
+  // shared secret below — which is the one thing that cannot be derived.
   SCHEDULER_TICK_URL: z.string().url().optional(),
   // Shared secret the heartbeat presents to that endpoint; the endpoint refuses
   // to fire without it. The heartbeat does not start until this is set, and the
@@ -160,8 +165,8 @@ export type Env = Omit<z.infer<typeof envSchema>, "SCHEDULER_TICK_URL"> & {
   SCHEDULER_TICK_URL: string;
 };
 
-// Path of the web app's internal tick endpoint (apps/web/src/app/api/internal/
-// scheduler/tick/route.ts), which the heartbeat POSTs each interval.
+// Path of the internal tick endpoint (http/routes/internal/scheduler/tick/route.ts),
+// which the heartbeat POSTs each interval.
 const SCHEDULER_TICK_PATH = "/api/internal/scheduler/tick";
 
 export const loadEnv = (): Env => {
@@ -172,9 +177,13 @@ export const loadEnv = (): Env => {
     Object.entries(process.env).map(([k, v]) => [k, v === "" ? undefined : v]),
   );
   const parsed = envSchema.parse(env);
+  // Split: this process serves the application itself, and the UI does not forward
+  // internal addresses. Combined: the web container serves it.
+  const applicationOrigin = parsed.UI_BACKEND_SECRET
+    ? `http://127.0.0.1:${parsed.API_PORT}`
+    : parsed.WEB_BASE_URL.replace(/\/+$/, "");
   return {
     ...parsed,
-    SCHEDULER_TICK_URL:
-      parsed.SCHEDULER_TICK_URL ?? `${parsed.WEB_BASE_URL.replace(/\/+$/, "")}${SCHEDULER_TICK_PATH}`,
+    SCHEDULER_TICK_URL: parsed.SCHEDULER_TICK_URL ?? `${applicationOrigin}${SCHEDULER_TICK_PATH}`,
   };
 };

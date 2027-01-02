@@ -1,5 +1,5 @@
 import { DEFAULT_BRAND_DISPLAY_NAME } from "@wayfinder/domain";
-import type { PublicBranding } from "@/lib/public-branding";
+import type { PublicBranding } from "@wayfinder/domain";
 
 export interface BrandMarkView {
   readonly name: string;

@@ -1,6 +1,7 @@
 # ADR 012 — tRPC Server-Side Prefetching Strategy
 
-- **Status**: Accepted
+- **Status**: Accepted. Amended by ADR-071: the pattern stands, but the server-side
+  caller reaches the backend over HTTP instead of in process
 - **Date**: 2026-05-23
 - **Deciders**: rbrasier
 

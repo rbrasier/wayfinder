@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { resolveServerPrincipal } from "@/lib/server-principal";
+import { resolveServerViewer } from "@/lib/server-viewer";
 import { RegisterForm } from "./register-form";
 
 export default async function RegisterPage() {
-  const { principal } = await resolveServerPrincipal();
-  if (principal) {
+  const { viewer } = await resolveServerViewer();
+  if (viewer) {
     redirect("/chats");
   }
 

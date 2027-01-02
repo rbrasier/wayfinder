@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Eye } from "lucide-react";
+import { backendFetch } from "@/lib/backend-fetch";
 import { trpc } from "@/trpc/client";
 
 // Matches the site banner's deferral: this query runs at the root of every page,
@@ -26,7 +27,7 @@ export function ImpersonationBanner() {
   // streamed tRPC response (see lib/impersonation-actions.ts).
   const stop = async (): Promise<void> => {
     setStopping(true);
-    await fetch("/api/impersonation/stop", { method: "POST" }).catch(() => undefined);
+    await backendFetch("/api/impersonation/stop", { method: "POST" }).catch(() => undefined);
     // A full load for the same reason starting one is: the server must re-render
     // as the admin rather than replay the simulated tree.
     window.location.href = "/chats";
@@ -34,7 +35,7 @@ export function ImpersonationBanner() {
 
   const extend = async (): Promise<void> => {
     setExtending(true);
-    await fetch("/api/impersonation/extend", { method: "POST" }).catch(() => undefined);
+    await backendFetch("/api/impersonation/extend", { method: "POST" }).catch(() => undefined);
     await utils.impersonation.current.invalidate();
     setExtending(false);
   };

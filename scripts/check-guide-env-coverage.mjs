@@ -28,7 +28,7 @@ const DEPLOYMENT_GUIDES = [
 const NOT_DEPLOYMENT_GUIDES = ["setup-admin.md", "setup-end-user.md"];
 
 const SCHEMAS = [
-  { file: "apps/web/src/lib/env.ts", declaration: "const serverEnvSchema = z.object({" },
+  { file: "apps/api/src/lib/env.ts", declaration: "const serverEnvSchema = z.object({" },
   { file: "apps/api/src/env.ts", declaration: "const envSchema = z.object({" },
 ];
 

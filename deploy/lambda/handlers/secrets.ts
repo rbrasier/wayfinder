@@ -48,11 +48,12 @@ export const applySecrets = async (environment: NodeJS.ProcessEnv, readSecret: R
     }
   };
 
-  const [application, database, listenUrl, tickSecret] = await Promise.all([
+  const [application, database, listenUrl, tickSecret, uiBackendSecret] = await Promise.all([
     read("APPLICATION_SECRET_ARN"),
     read("DATABASE_SECRET_ARN"),
     read("DATABASE_LISTEN_URL_SECRET_ARN"),
     read("SCHEDULER_TICK_SECRET_ARN"),
+    read("UI_BACKEND_SECRET_ARN"),
   ]);
 
   const provided: Record<string, string> = {
@@ -60,6 +61,7 @@ export const applySecrets = async (environment: NodeJS.ProcessEnv, readSecret: R
     ...(database === null ? {} : { DATABASE_URL: databaseUrl(environment.DATABASE_HOST, database) }),
     ...(listenUrl === null ? {} : { DATABASE_LISTEN_URL: listenUrl }),
     ...(tickSecret === null ? {} : { SCHEDULER_TICK_SECRET: tickSecret }),
+    ...(uiBackendSecret === null ? {} : { UI_BACKEND_SECRET: uiBackendSecret }),
   };
   for (const [name, value] of Object.entries(provided)) environment[name] ??= value;
 };

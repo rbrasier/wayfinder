@@ -27,6 +27,7 @@ const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..",
 const FILES_THAT_START_STORAGE = [
   "docker-compose.yml",
   "docker-compose.prod.yml",
+  "docker-compose.split.yml",
   ".github/workflows/e2e.yml",
 ] as const;
 

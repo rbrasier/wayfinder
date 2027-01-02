@@ -48,7 +48,9 @@ Enforced by `validate.sh` and ESLint — skills that write code must respect the
 - `packages/domain` has **zero external dependencies**. Pure TypeScript, relative imports only.
 - `packages/application` imports only `@wayfinder/domain` and `@wayfinder/shared`. No frameworks, no ORMs, no AI SDKs.
 - `packages/adapters` implements interfaces from `packages/domain`. Drizzle, Vercel AI SDK, LangGraph.js, Langfuse, and Better Auth live here.
-- Apps (`apps/*`) import from `@wayfinder/application` and `@wayfinder/adapters` only. Wiring lives in `lib/container.ts`.
+- `apps/api` is the backend: tRPC routers, HTTP routes and workers. It imports from `@wayfinder/application` and `@wayfinder/adapters` only. Wiring lives in `lib/container.ts`.
+- `apps/web` is the UI and holds no credentials (ADR-071). It reaches the backend over HTTP and never imports `@wayfinder/adapters` (except `/telemetry`), the ORM, or anything but types from `@wayfinder/api`. New `/api` routes go in `apps/api/src/http/routes/`.
+- A change to what the UI and backend say to each other needs `pnpm contract:update` (ADR-072). `validate.sh` enforces this for types; raise `API_CONTRACT` by hand when only a meaning changes.
 - All port interfaces use the **Result pattern**: `{ data: T } | { error: DomainError }`. Never throw across boundaries.
 - Domain entities are plain TypeScript — no decorators, no ORM annotations.
 - DB table names use group prefixes: `core_`, `ai_`, `kb_`, `admin_`, `app_`, `job_`. Columns are snake_case. Every table has `id` (uuid), `created_at`, `updated_at`. **Sole exception:** `core_audit_log` is append-only and omits `updated_at` — a row is written once and never updated (see ADR-033).

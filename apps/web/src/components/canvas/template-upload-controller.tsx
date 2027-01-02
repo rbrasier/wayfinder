@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducer, type ChangeEvent, type RefObject } from "react";
-import { rowsFromDocumentTags } from "@/lib/template-annotation";
+import { rowsFromDocumentTags } from "@wayfinder/domain";
 import { TemplateAnnotationModal } from "./template-annotation-modal";
 import { TemplateDraftModal } from "./template-draft-modal";
 import { TemplateSourceChoiceModal } from "./template-source-choice-modal";

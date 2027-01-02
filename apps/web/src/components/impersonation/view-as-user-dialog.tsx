@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Search } from "lucide-react";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,7 +36,7 @@ export function ViewAsUserDialog({ open, onOpenChange }: ViewAsUserDialogProps) 
     setStartingFor(userId);
     setStartError(null);
     try {
-      const response = await fetch("/api/impersonation/start", {
+      const response = await backendFetch("/api/impersonation/start", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ userId }),

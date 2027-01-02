@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FileText, Pencil } from "lucide-react";
 import { toast } from "sonner";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import type { DocumentGenerationConfidence, SessionDocument } from "@wayfinder/domain";
 import { DocumentInfoModal } from "./document-info-modal";
@@ -42,7 +43,7 @@ export function DocumentCard({
   const handleDownload = async (format: "original" | "pdf" = "original") => {
     setIsDownloading(true);
     try {
-      const res = await fetch(`/api/documents/${messageId}${format === "pdf" ? "?format=pdf" : ""}`);
+      const res = await backendFetch(`/api/documents/${messageId}${format === "pdf" ? "?format=pdf" : ""}`);
       if (res.status === 410) {
         setIsUnavailable(true);
         return;

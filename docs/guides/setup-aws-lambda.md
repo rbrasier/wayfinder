@@ -38,8 +38,9 @@ The same four things as every other platform, plus one Lambda-specific note:
 
 | Wayfinder piece | AWS service |
 |---|---|
-| `web` (Next.js) | Lambda behind a Function URL in `RESPONSE_STREAM` mode, fronted by CloudFront |
-| Scheduler tick | EventBridge rule POSTing the web app's existing internal tick endpoint |
+| The UI (Next.js) | Lambda behind a Function URL in `RESPONSE_STREAM` mode, fronted by CloudFront. It holds no credentials and is outside the VPC |
+| The backend | Lambda behind its own `RESPONSE_STREAM` Function URL, which refuses every caller but the UI |
+| Scheduler tick | Lambda on an EventBridge rule (1 minute) |
 | Extraction tick | Lambda on an EventBridge rule (1 minute) |
 | Retention sweep | Lambda on an EventBridge rule (daily) |
 | `migrate` | One-shot Lambda, invoked by the deploy pipeline before the new version serves |
@@ -55,10 +56,9 @@ The same four things as every other platform, plus one Lambda-specific note:
 stream, and it caps at 30 seconds against a turn that runs to roughly 300. Function
 URLs with response streaming are the only viable front door.
 
-The scheduler needs no Lambda of its own. Firing logic already lives behind
-`/api/internal/scheduler/tick` on the web app, protected by a shared secret, so
-EventBridge POSTs it directly rather than through a function that would only
-forward the call.
+The key the UI signs its requests with is a secret the stack creates and both
+functions read, so there is nothing to create or copy (ADR-071). It is the only secret
+the UI function may read.
 
 ---
 
@@ -110,15 +110,18 @@ secret. That includes the ones the stack sets (§4).
 keeps the values it started with, so until every instance has been replaced some
 use the old value and some the new.
 
-The functions run in the VPC's private subnets, which need a NAT gateway: they call
+The functions, except the UI, run in the VPC's private subnets, which need a NAT gateway: they call
 Secrets Manager and your AI provider.
 
 ### The always-on SSE service
 
 Deploy the published container image as a small Fargate or App Runner service
-running the `web` command, with no public ingress of its own. CloudFront routes
-`/api/sessions/*/events` to it. One task is enough — this service carries only
-open event streams.
+running the `web` command, with the backend's variables from §4 and no public
+ingress of its own. CloudFront routes `/api/sessions/*/events` to it. One task is
+enough — this service carries only open event streams.
+
+It is the full image, not `-ui`: CloudFront sends it visitors' requests directly,
+so it has to check their sessions itself.
 
 ---
 
@@ -153,7 +156,7 @@ The stack creates one security group for the functions and the proxy, and prints
 as `FunctionSecurityGroupId`. Allow it in on port 5432 in the database's own
 security group. Until you do, migrations and every query time out.
 
-### Run migrations before the web function serves traffic
+### Run migrations before the new version serves traffic
 
 This ordering is the whole reason migrations are a discrete command (ADR-047):
 
@@ -180,16 +183,16 @@ supply.
 | Variable | Value | Notes |
 |---|---|---|
 | `DATABASE_URL` | RDS **Proxy** endpoint | Built by each function from the database secret; the migrate function uses the direct endpoint |
-| `DATABASE_LISTEN_URL` | **Direct** instance endpoint | From its secret, on the web function only. The `LISTEN` subscription needs session mode, which RDS Proxy does not provide |
+| `DATABASE_LISTEN_URL` | **Direct** instance endpoint | From its secret, on the backend function only. The `LISTEN` subscription needs session mode, which RDS Proxy does not provide |
 | `EMBEDDINGS_PROVIDER` | `openai`, `mistral` or `bedrock` | Mandatory here — see §7 |
 | `MINIO_BUCKET` | Your bucket name | The adapter speaks S3; the name is historical |
 | `MINIO_REGION` | The bucket's region | Required on real S3 |
 | `MINIO_PATH_STYLE` | `false` | Path style is a MinIO-ism; real S3 signs virtual-hosted style |
 | `MINIO_USE_SSL` | `true` | |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | The IAM user's keys | Not the execution role |
-| `SCHEDULER_TICK_SECRET` | A shared secret | The same value on the web function and in the EventBridge connection |
+| `SCHEDULER_TICK_SECRET` | A shared secret | Set by the stack on the scheduler tick function |
 | `BETTER_AUTH_URL` | Your public origin | No trailing slash |
-| `TRUSTED_PROXY_IPS` | Normally unset | The stack does not set it. Needed on the web function only if its log says `Rate limiting could not determine a client IP` — see §8 |
+| `TRUSTED_PROXY_IPS` | Normally unset | The stack does not set it. Needed on the backend function only if its log says `Rate limiting could not determine a client IP` — see §8 |
 | `SETTINGS_ENCRYPTION_KEY` | 64 hex chars | `openssl rand -hex 32` |
 
 `RUN_MIGRATIONS_ON_START` does not apply here. It is read by the `start` script,
@@ -211,10 +214,9 @@ Then verify the pieces that are specific to this topology:
    `RESPONSE_STREAM` mode.
 2. **The session event stream stays open.** Open a chat and leave it. If it
    drops after a few minutes, CloudFront is routing `/api/sessions/*/events` to
-   the web Lambda instead of the always-on service.
+   the UI function instead of the always-on service.
 3. **A scheduled session fires.** Create one a few minutes out and confirm it
-   advances — that proves the EventBridge connection is reaching the tick
-   endpoint with the right secret.
+   advances — that proves the scheduler tick function is running.
 4. **An extraction batch completes.** Upload a small batch and watch the `x of y`
    counter move.
 5. **Admin → Settings → RAG Embeddings** shows the local provider **disabled**.
@@ -232,7 +234,7 @@ The point of this topology is that idle time is nearly free. What that leaves:
   as long as it stays open. This is the cost that surprises people. Ten users
   with a tab open all day is ten concurrent connections all day.
 - **Cold starts** are real. The first request after idle pays the bundle load;
-  the web function is the largest.
+  the backend function is the largest, and a page needs the UI function as well.
 - **RDS and RDS Proxy** bill continuously. Neither scales to zero.
 - **Cache misses cost database reads.** See §7.
 
@@ -318,13 +320,25 @@ exception and must bypass it.
 | Migrations or queries time out | The database's security group does not allow the stack's `FunctionSecurityGroupId` in on 5432 (§3) |
 | `password authentication failed` or `This RDS proxy has no credentials for the role` | The database secret's `username` and `password` do not match a database login |
 | Web app answers but every query fails | Migrations were never run for this version. Invoke the migrate function (§3) |
-| Scheduled sessions never fire | The EventBridge connection's `x-scheduler-secret` does not match `SCHEDULER_TICK_SECRET` on the web function |
+| Scheduled sessions never fire | Read the scheduler tick function's log: a failed tick is a failed invocation, with the reason |
+| Pages say "Backend refused the connection" | The UI and backend functions started with different signing keys, which happens if the secret was changed between them. Redeploy or update both functions |
 | Embedding calls fail with "not available in this deployment" | The stored provider is `local`, which this artefact cannot load. Switch to a hosted provider in Admin → Settings, then re-index |
 | The local embeddings option is greyed out | Correct and expected. See §7 |
-| First request after idle is slow | Cold start. Provisioned concurrency on the web function trades cost for latency |
+| First request after idle is slow | Cold start. Provisioned concurrency on the UI and backend functions trades cost for latency |
 | `cdk deploy` fails on a missing asset directory | `npm run build:web` was not run, so there is no OpenNext output to package |
-| "Too many requests" when several people sign in at once, and the web function log says `Rate limiting could not determine a client IP` | The app cannot tell visitors from proxies, so they share one sign-in limit. Add `TRUSTED_PROXY_IPS` to the web function's environment, listing your proxies' addresses or CIDR ranges. For CloudFront, use the ranges in the managed prefix lists `com.amazonaws.global.cloudfront.origin-facing` and `com.amazonaws.global.ipv6.cloudfront.origin-facing` |
+| "Too many requests" when several people sign in at once, and the backend function log says `Rate limiting could not determine a client IP` | The app cannot tell visitors from proxies, so they share one sign-in limit. Add `TRUSTED_PROXY_IPS` to the backend function's environment, listing your proxies' addresses or CIDR ranges. For CloudFront, use the ranges in the managed prefix lists `com.amazonaws.global.cloudfront.origin-facing` and `com.amazonaws.global.ipv6.cloudfront.origin-facing` |
 | Storage test fails with a signing or region error | Set `MINIO_PATH_STYLE=false` and `MINIO_REGION` to the bucket's region |
+
+---
+
+## Upgrading to 0.42.0
+
+The stack's shape changes: the single web function becomes a UI function and a backend
+function, and the scheduler tick becomes a function instead of an EventBridge call to
+the public address. The inputs are the same, and `npm run build:web` followed by
+`npx cdk deploy` makes the change. If you set variables on the web function by hand,
+such as `TRUSTED_PROXY_IPS`, move them to the backend function: the UI refuses to start
+while it holds a credential.
 
 ---
 
@@ -339,7 +353,7 @@ exception and must bypass it.
 ## Document signatures
 
 The built-in PDF converter and signature engine run as child processes of the
-web server (ADR-069), which Lambda cannot host. On this topology, set both to
+backend (ADR-069), which Lambda cannot host. On this topology, set both to
 **External** in **Settings → Signatures → PDF signatures** and point them at a
 Gotenberg service and a `ghcr.io/rbrasier/wayfinder-dss` sidecar you run
 elsewhere (for example on ECS). Attestation-only installs need neither. See

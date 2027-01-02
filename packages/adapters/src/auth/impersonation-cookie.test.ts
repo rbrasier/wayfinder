@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createImpersonationTicket } from "@wayfinder/domain";
-import {
-  IMPERSONATION_COOKIE_NAME,
-  signImpersonationTicket,
-  verifyImpersonationTicket,
-} from "./impersonation-cookie";
+import { signImpersonationTicket, verifyImpersonationTicket } from "./impersonation-cookie";
 
 const SECRET = "test-secret-please-do-not-reuse";
 const OTHER_SECRET = "a-different-secret-entirely";
@@ -16,13 +12,6 @@ const ticket = createImpersonationTicket(
   { targetUserId: TARGET, impersonatorId: ADMIN },
   NOW,
 ).data!;
-
-describe("IMPERSONATION_COOKIE_NAME", () => {
-  it("is distinct from the Better Auth session cookie", () => {
-    expect(IMPERSONATION_COOKIE_NAME).toBe("wf.impersonation");
-    expect(IMPERSONATION_COOKIE_NAME).not.toContain("session_token");
-  });
-});
 
 describe("signImpersonationTicket / verifyImpersonationTicket", () => {
   it("round-trips a ticket unchanged, dates included", () => {

@@ -19,7 +19,7 @@ import { requireSeedFixtures } from "./helpers/seed";
 // was filtered out, so the AI answered "I don't see the request details". With
 // the permissive session-upload threshold (0.2) the chunk is retrieved.
 //
-// Assumes a seeded active session (see apps/web/src/lib/e2e-fixtures.ts). Set
+// Assumes a seeded active session (see apps/api/src/lib/e2e-fixtures.ts). Set
 // E2E_SESSION_PATH to override the path.
 
 const DAVE_EMAIL = [

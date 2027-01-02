@@ -155,7 +155,7 @@ export const deriveBrandPalette = (baseHex: string): BrandPalette => {
   };
 };
 
-export const resolveBrandPalette = (config: BrandingConfig): BrandPalette =>
+export const resolveBrandPalette = (config: Pick<BrandingConfig, "primaryColour">): BrandPalette =>
   config.primaryColour ? deriveBrandPalette(config.primaryColour) : DEFAULT_BRAND_PALETTE;
 
 export const resolveBrandDisplayName = (config: BrandingConfig): string => {

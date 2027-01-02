@@ -7,15 +7,15 @@ import { SignInPromptsProvider } from "@/components/layout/sign-in-prompts";
 import { SidebarProvider } from "@/components/sidebar-context";
 import { WelcomeTourGate } from "@/components/tour/welcome-tour-gate";
 import { createServerHelpers } from "@/trpc/server";
-import { resolveServerPrincipal } from "@/lib/server-principal";
+import { resolveServerViewer } from "@/lib/server-viewer";
 
 export default async function UserLayout({ children }: { children: ReactNode }) {
-  const { hasSessionCookie, principal } = await resolveServerPrincipal();
+  const { hasSessionCookie, viewer } = await resolveServerViewer();
 
   if (!hasSessionCookie) {
     redirect("/login");
   }
-  if (!principal) {
+  if (!viewer) {
     redirect("/login?expired=true");
   }
 

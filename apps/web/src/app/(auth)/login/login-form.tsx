@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { backendFetch } from "@/lib/backend-fetch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { CERT_SIGN_IN_ERROR_PARAM, certSignInErrorMessage } from "@/lib/cert-sign-in-errors";
+import { CERT_SIGN_IN_ERROR_PARAM, certSignInErrorMessage } from "@wayfinder/shared";
 import { OIDC_ERROR_CALLBACK_URL, OIDC_SSO_PARAM, oidcSignInErrorMessage } from "@/lib/sso-sign-in-errors";
 import { trpc } from "@/trpc/client";
 import { ForgotPasswordModal } from "./forgot-password-modal";
@@ -108,7 +109,7 @@ export function LoginForm() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/dev-login", {
+      const res = await backendFetch("/api/dev-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),

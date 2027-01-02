@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     exclude: ["node_modules/**", "cdk.out/**", "**/*.integration.test.ts"],
-    // Synthesising the stack bundles four handlers with esbuild.
+    // Synthesising the stack bundles every handler with esbuild.
     testTimeout: 30_000,
     hookTimeout: 120_000,
   },

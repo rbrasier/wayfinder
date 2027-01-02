@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DraftEvidence } from "@wayfinder/domain";
-import type { AnnotationRow } from "@/lib/template-annotation";
+import type { AnnotationRow } from "@wayfinder/domain";
 import { toEditableRows } from "./template-annotation-model";
 import {
   confirmRow,

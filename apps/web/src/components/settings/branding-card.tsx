@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { BRANDING_DISPLAY_NAME_MAX_LENGTH, DEFAULT_BRAND_PALETTE } from "@wayfinder/domain";
+import { backendFetch } from "@/lib/backend-fetch";
 import { BrandName, BrandTile } from "@/components/branding/brand-mark";
 import { brandMarkView } from "@/components/branding/brand-mark-model";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ export function BrandingCard() {
   const sendLogoRequest = async (init: RequestInit, successMessage: string) => {
     setLogoBusy(true);
     try {
-      const response = await fetch("/api/branding/logo", init);
+      const response = await backendFetch("/api/branding/logo", init);
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         toast.error(body.error ?? "The logo could not be saved.");

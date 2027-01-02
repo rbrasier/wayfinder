@@ -89,6 +89,7 @@ import {
 } from "@wayfinder/adapters";
 import { HttpTickFirer } from "./scheduler/http-tick-firer.js";
 import { EMBEDDINGS_DEFAULT_PROVIDER } from "@wayfinder/shared";
+import { createUiCallerSigner } from "@wayfinder/shared/ui-caller-token";
 import type { Env } from "./env.js";
 
 export const buildContainer = (env: Env) => {
@@ -208,7 +209,7 @@ export const buildContainer = (env: Env) => {
   });
   const healthChecker = new CompositeHealthChecker(dbChecker, aiChecker, jobRepo);
 
-  // The scheduler heartbeat: a tick loop (cron) that POSTs the web tick endpoint
+  // The scheduler heartbeat: a tick loop (cron) that POSTs the tick endpoint
   // each interval and reports health to job_registry. The firing logic itself
   // lives behind that endpoint (where the AI turn machinery is). Only started
   // when both the URL and shared secret are configured.
@@ -216,13 +217,14 @@ export const buildContainer = (env: Env) => {
   // disjoint, so running several simply drains the queue faster (ADR-019).
   const schedulerTickUrl = env.SCHEDULER_TICK_URL;
   const schedulerTickSecret = env.SCHEDULER_TICK_SECRET;
+  const signCaller = env.UI_BACKEND_SECRET ? createUiCallerSigner(env.UI_BACKEND_SECRET) : undefined;
   const schedulerWorkers =
     schedulerTickUrl && schedulerTickSecret
       ? Array.from(
           { length: env.SCHEDULER_WORKER_COUNT },
           () =>
             new SchedulerWorker(
-              new HttpTickFirer(schedulerTickUrl, schedulerTickSecret),
+              new HttpTickFirer(schedulerTickUrl, schedulerTickSecret, signCaller),
               jobRepo,
               logger,
               { tickIntervalMs: env.SCHEDULER_TICK_MS },

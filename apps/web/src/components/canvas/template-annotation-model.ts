@@ -4,7 +4,7 @@ import {
   validateAnnotationLine,
   type AnnotationWarning,
 } from "@wayfinder/domain";
-import type { AnnotationRow } from "@/lib/template-annotation";
+import type { AnnotationRow } from "@wayfinder/domain";
 import { lineToModel, TEMPLATE_TYPE_OPTIONS, type FieldModel } from "./field-row-model";
 
 // The guided flow's steps. Each processing step shows a loading indicator before

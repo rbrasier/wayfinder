@@ -5,7 +5,7 @@ import { test, expect } from "./helpers/base";
 //
 // Driven by the /e2e (Playwright MCP) skill against a running stack — excluded
 // from the vitest unit run. The flow under test is the seeded "E2E SEED Fork
-// Flow" (see apps/web/src/lib/e2e-fixtures.ts): two sessions each capture the
+// Flow" (see apps/api/src/lib/e2e-fixtures.ts): two sessions each capture the
 // currency field `amount` ($1,500 and $2,750) which the insights table combines
 // into one "Amount" column.
 //
