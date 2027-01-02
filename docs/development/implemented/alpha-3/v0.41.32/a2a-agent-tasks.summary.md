@@ -1,6 +1,6 @@
 # Implementation Summary — A2A Agents on the AI Task
 
-- **Version**: 0.42.0 (MINOR: new feature and schema change)
+- **Version**: 0.41.32 (PATCH, at the requester's instruction; a new feature and schema change would normally be MINOR)
 - **Phase**: [`a2a-agent-tasks.phase.md`](a2a-agent-tasks.phase.md)
 - **ADR**: ADR-071
 - **Issue**: rbrasier/wayfinder#450

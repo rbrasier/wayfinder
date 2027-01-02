@@ -14,7 +14,7 @@ guide explains the machinery behind it.
 release/alpha-3  ──o───o───o──▶   current line: bug fixes + enhancements (0.41.x)
                   /     \
                  /       \  (maintainers merge forward periodically)
-main  ──────────o─────────o───o──▶   next line: new features (0.43.0 → , = alpha-4)
+main  ──────────o─────────o───o──▶   next line: new features (0.42.0 → , = alpha-4)
 ```
 
 Two long-lived branch types, nothing else:

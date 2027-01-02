@@ -302,10 +302,10 @@ of the schema on an alpha-2 database.
 
 ---
 
-## MCP servers marked External after 0.42.0
+## MCP servers marked External from 0.41.32
 
-Up to `0.41.x`, a server marked External was saved but never usable in a flow. From
-`0.42.0` it is: authors can pick its tools, and data can be sent to it. The marker is
+Up to `0.41.31`, a server marked External was saved but never usable in a flow. From
+`0.41.32` it is: authors can pick its tools, and data can be sent to it. The marker is
 now shown to authors and recorded in the audit log instead of blocking the server.
 Before upgrading, open **Admin → MCP servers** and disable any External server you do
 not want flows to use.

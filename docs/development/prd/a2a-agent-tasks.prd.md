@@ -4,10 +4,10 @@
 - **Date**: 2026-12-28
 - **Author**: rbrasier
 - **Originator**: johntooth
-- **Target version**: 0.42.0 (bump: MINOR — new feature and schema change)
+- **Target version**: 0.41.32 (bump: PATCH, at the requester's instruction)
 - **Base branch**: `main`
 - **Issue**: rbrasier/wayfinder#450
-- **Phase doc**: `docs/development/implemented/alpha-3/v0.42.0/a2a-agent-tasks.phase.md`
+- **Phase doc**: `docs/development/implemented/alpha-3/v0.41.32/a2a-agent-tasks.phase.md`
 - **ADR**: ADR-071
 
 ## 1. Problem

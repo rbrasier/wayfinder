@@ -3,10 +3,10 @@
 - **Status**: Implemented. Reviewed 2026-12-28; the requester then approved with one
   change: external agents and external MCP servers are allowed, and the class is
   kept as a recorded marker
-- **Target version**: **0.42.0** (MINOR: new feature and schema change)
+- **Target version**: **0.41.32** (PATCH, at the requester's instruction; a new feature and schema change would normally be MINOR)
 - **Base branch**: built on `main`, then retargeted to `release/alpha-3` at the
   requester's instruction. Implemented docs go to
-  `docs/development/implemented/alpha-3/v0.42.0/`.
+  `docs/development/implemented/alpha-3/v0.41.32/`.
 - **PRD**: `docs/development/prd/a2a-agent-tasks.prd.md`
 - **ADR**: `docs/development/adr/071-a2a-agents-perform-ai-tasks.adr.md`
 - **Issue**: rbrasier/wayfinder#450 (originator: johntooth)
@@ -148,7 +148,7 @@ server in both author pickers and add `dataClassification` to the audit row.
 | - | ---- |
 | D1 | `agent` export dependency, import match and rewrite, format version 2 only when present |
 | D2 | `docs/features.md` and an author and admin guide, including the message shape an agent should return |
-| D3 | `VERSION` and `package.json` to 0.42.0 |
+| D3 | `VERSION` and `package.json` to 0.41.32 |
 
 Ship A to D together. A alone does nothing for users, and B without C could leave
 a run with nobody able to finish it.
